@@ -1,0 +1,5 @@
+# Ignore GitHub directory
+.github/
+
+# Ignore config.js inside web directory
+/web/config.js

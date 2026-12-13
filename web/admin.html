@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Admin · Fitness Tracker</title>
+<style>
+:root { --bg:#f4f5fb; --card:#fff; --text:#1b2130; --muted:#667085; --line:#e6e9f2; --soft:#f0f2f9; --accent:#4f46e5; --accent-text:#fff; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; --shadow:0 1px 2px rgba(16,24,40,.05),0 6px 20px rgba(16,24,40,.06); }
+@media (prefers-color-scheme: dark) { :root { --bg:#0e1116; --card:#171b23; --text:#e9ecf3; --muted:#9aa4b5; --line:#262c39; --soft:#1e2430; --accent:#818cf8; --accent-text:#0b0d18; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --shadow:none; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
+button,input,select { font:inherit; color:inherit; }
+h1,h2,h3,p { margin:0; }
+.muted { color:var(--muted); } .small { font-size:13px; } .hidden { display:none !important; }
+header { background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:10; }
+.in { max-width:1180px; margin:0 auto; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+main { max-width:1180px; margin:0 auto; padding:16px 16px 60px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; margin-bottom:14px; box-shadow:var(--shadow); }
+.card h2 { font-size:16px; margin-bottom:12px; }
+.row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; } .between { justify-content:space-between; }
+.btn { border:1px solid var(--line); background:var(--card); border-radius:10px; padding:8px 14px; cursor:pointer; font-weight:600; text-decoration:none; color:var(--text); display:inline-flex; align-items:center; gap:6px; min-height:38px; }
+.btn.primary { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
+.btn.sm { min-height:30px; padding:4px 10px; font-size:12.5px; } .btn.danger { color:var(--bad); } .btn:disabled { opacity:.6; cursor:progress; }
+input { padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--bg); min-height:38px; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:14px; }
+.kpi { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 16px; box-shadow:var(--shadow); border-top:4px solid var(--c); }
+.kpi b { display:block; font-size:26px; line-height:1.15; } .kpi span { color:var(--muted); font-size:12.5px; } .kpi small { display:block; color:var(--muted); font-size:11.5px; margin-top:2px; }
+.badge { display:inline-flex; padding:1px 9px; border-radius:99px; font-size:11.5px; font-weight:700; background:var(--soft); color:var(--muted); white-space:nowrap; }
+.badge.ok { background:color-mix(in srgb,var(--ok) 16%,var(--card)); color:var(--ok); } .badge.warn { background:color-mix(in srgb,var(--warn) 18%,var(--card)); color:var(--warn); } .badge.bad { background:color-mix(in srgb,var(--bad) 16%,var(--card)); color:var(--bad); } .badge.acc { background:color-mix(in srgb,var(--accent) 16%,var(--card)); color:var(--accent); }
+.tw { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-size:13.5px; }
+th, td { padding:9px 8px; text-align:left; border-bottom:1px solid var(--line); vertical-align:middle; white-space:nowrap; }
+th { font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; cursor:pointer; user-select:none; }
+th.sorted::after { content:" ▾"; } th.sorted.asc::after { content:" ▴"; }
+td.num, th.num { text-align:right; }
+.user b { display:block; max-width:230px; overflow:hidden; text-overflow:ellipsis; }
+.steps span { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; font-size:11px; background:var(--soft); color:var(--muted); margin-right:3px; }
+.steps span.on { background:var(--ok); color:#fff; }
+.chart { width:100%; height:auto; display:block; } .chart text { fill:var(--muted); font-size:11px; }
+.legend { display:flex; gap:14px; font-size:12px; color:var(--muted); margin-top:6px; } .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; }
+.callout { border-radius:12px; padding:12px 14px; background:var(--soft); } .callout.bad { background:color-mix(in srgb,var(--bad) 13%,var(--card)); } .callout.ok { background:color-mix(in srgb,var(--ok) 13%,var(--card)); }
+.kv { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; } .kv div { background:var(--soft); border-radius:12px; padding:10px 12px; } .kv small { display:block; color:var(--muted); font-size:12px; } .kv b { word-break:break-all; }
+code { background:var(--soft); padding:1px 6px; border-radius:6px; font-size:12.5px; }
+#toasts { position:fixed; left:0; right:0; bottom:20px; z-index:60; display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; padding:0 14px; }
+.toast { background:#1f2937; color:#fff; padding:11px 16px; border-radius:12px; font-size:14px; max-width:560px; } .toast.ok { background:#166534; } .toast.err { background:#991b1b; }
+.spin { width:30px; height:30px; border-radius:50%; border:3px solid var(--accent); border-right-color:transparent; display:inline-block; animation:sp .7s linear infinite; } @keyframes sp { to { transform:rotate(360deg); } }
+.center { display:grid; place-items:center; min-height:50vh; text-align:center; gap:10px; }
+</style>
+</head>
+<body>
+<div id="app"><div class="center"><span class="spin"></span></div></div>
+<div id="toasts"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+const CFG = window.APP_CONFIG || {};
+const app = document.getElementById("app");
+let BASE_URL;
+try { BASE_URL = new URL(String(CFG.SUPABASE_URL).trim()).origin; } catch (e) { app.innerHTML = '<div class="center"><h2>Not configured</h2><p class="muted">Fill in config.js first.</p></div>'; throw e; }
+const sb = supabase.createClient(BASE_URL, String(CFG.SUPABASE_ANON_KEY).trim());
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const n0 = (x) => Math.round(Number(x) || 0).toLocaleString("en-IN");
+const usd = (x) => "$" + (x < 0.01 && x > 0 ? x.toFixed(4) : x.toFixed(2));
+
+function toast(msg, kind = "info") {
+  const el = document.createElement("div"); el.className = "toast " + kind; el.textContent = (kind === "ok" ? "✅ " : kind === "err" ? "❌ " : "") + msg;
+  $("#toasts").appendChild(el); setTimeout(() => el.remove(), kind === "err" ? 7000 : 3200);
+}
+function rel(iso) {
+  if (!iso) return "never";
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (s < 90) return "just now"; if (s < 3600) return Math.round(s / 60) + " min ago"; if (s < 86400) return Math.round(s / 3600) + " h ago";
+  const d = Math.round(s / 86400); return d === 1 ? "yesterday" : d < 60 ? d + " days ago" : new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+const lastSeen = (u) => [u.last_sign_in_at, u.last_call].filter(Boolean).sort().pop() || null;
+const genPw = () => { const a = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const r = new Uint32Array(12); crypto.getRandomValues(r); return Array.from(r, (x) => a[x % a.length]).join(""); };
+
+async function callAdmin(action, extra = {}) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error("Please log in again.");
+  let r;
+  try { r = await fetch(`${BASE_URL}/functions/v1/admin`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: String(CFG.SUPABASE_ANON_KEY).trim() }, body: JSON.stringify({ action, ...extra }) }); }
+  catch { throw new Error("We can't reach the server. Check your internet connection."); }
+  let data; try { data = await r.json(); } catch { throw new Error("The server had a problem (" + r.status + ")."); }
+  if (!r.ok && data.message) throw new Error(r.status === 404 ? "The admin function is not deployed yet. Deploy a function named admin." : "The server had a problem. Try again.");
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+const S = { data: null, sort: "last", asc: false, q: "" };
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { app.innerHTML = '<div class="center"><div style="font-size:42px">🔒</div><h2>Please log in first</h2><p class="muted">Open the main app, log in with your admin account, then come back here.</p><a class="btn primary" href="index.html">Go to the app</a></div>'; return; }
+  try {
+    const w = await callAdmin("whoami");
+    if (!w.admin) { app.innerHTML = '<div class="center"><div style="font-size:42px">⛔</div><h2>Admins only</h2><p class="muted">Your account (' + esc(session.user.email) + ') is not in the admin list.</p><a class="btn" href="index.html">Back to the app</a></div>'; return; }
+    await load();
+  } catch (e) { app.innerHTML = '<div class="center"><div style="font-size:42px">⚠️</div><h2>Something went wrong</h2><p class="muted">' + esc(e.message) + '</p><a class="btn" href="index.html">Back to the app</a></div>'; }
+}
+async function load() { S.data = await callAdmin("overview"); S.loaded = new Date(); render(); }
+
+function kpis() {
+  const { users, series, config } = S.data;
+  const now = Date.now();
+  const active7 = users.filter((u) => { const t = lastSeen(u); return t && now - Date.parse(t) < 7 * 86400000; }).length;
+  const today = series.length ? series[series.length - 1] : { calls: 0 };
+  const calls7 = series.slice(-7).reduce((a, d) => a + Number(d.calls), 0);
+  const calls30 = series.reduce((a, d) => a + Number(d.calls), 0);
+  const err30 = series.reduce((a, d) => a + Number(d.errors), 0);
+  const inT = series.reduce((a, d) => a + Number(d.input_tokens), 0), outT = series.reduce((a, d) => a + Number(d.output_tokens), 0);
+  const cost30 = inT / 1e6 * config.price_in_per_m + outT / 1e6 * config.price_out_per_m;
+  return { total: users.length, active7, today: Number(today.calls), calls7, calls30, errRate: calls30 ? err30 / calls30 * 100 : 0, err30, cost30, inT, outT };
+}
+
+function barChart(series) {
+  const W = 700, H = 170, pl = 34, pr = 8, pt = 10, pb = 24;
+  const max = Math.max(...series.map((d) => Number(d.calls)), 1);
+  const bw = (W - pl - pr) / series.length;
+  const Y = (v) => pt + (H - pt - pb) * (1 - v / max);
+  const ticks = [0, 0.5, 1].map((f) => { const v = Math.round(max * f); return `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${pl - 5}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`; }).join("");
+  const bars = series.map((d, i) => {
+    const c = Number(d.calls), e = Number(d.errors), x = pl + i * bw + 2, w = Math.max(bw - 4, 2);
+    const okH = (H - pt - pb) * ((c - e) / max), erH = (H - pt - pb) * (e / max), base = H - pb;
+    return `<g><title>${esc(d.day)}: ${c} calls, ${e} errors, ${d.users} users</title>
+      <rect x="${x}" y="${base - okH - erH}" width="${w}" height="${okH}" rx="2" style="fill:var(--accent)"/>
+      ${e ? `<rect x="${x}" y="${base - erH}" width="${w}" height="${erH}" rx="2" style="fill:var(--bad)"/>` : ""}</g>`;
+  }).join("");
+  const lab = (i) => { const d = series[i]; return d ? `<text x="${pl + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${new Date(d.day + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</text>` : ""; };
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="AI calls per day">${ticks}${bars}${lab(0)}${lab(Math.floor(series.length / 2))}${lab(series.length - 1)}</svg>
+    <div class="legend"><span><i style="background:var(--accent)"></i>Successful calls</span><span><i style="background:var(--bad)"></i>Failed calls</span></div>`;
+}
+
+function sortedUsers() {
+  const q = S.q.trim().toLowerCase();
+  const price = S.data.config;
+  const val = {
+    email: (u) => (u.email || "").toLowerCase(), joined: (u) => u.created_at || "", last: (u) => lastSeen(u) || "",
+    days: (u) => Number(u.active_days || 0), logs: (u) => Number(u.logs_count || 0), analysed: (u) => Number(u.analysed_count || 0),
+    today: (u) => Number(u.calls_today || 0), c7: (u) => Number(u.calls_7d || 0), total: (u) => Number(u.calls_total || 0), errors: (u) => Number(u.errors_total || 0),
+    cost: (u) => Number(u.input_tokens || 0) / 1e6 * price.price_in_per_m + Number(u.output_tokens || 0) / 1e6 * price.price_out_per_m,
+  }[S.sort];
+  const rows = S.data.users.filter((u) => !q || (u.email || "").toLowerCase().includes(q));
+  rows.sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * (S.asc ? 1 : -1); });
+  return rows;
+}
+
+function render() {
+  const k = kpis(), cfg = S.data.config;
+  const kp = (c, v, l, s = "") => `<div class="kpi" style="--c:${c}"><b>${v}</b><span>${l}</span>${s ? `<small>${s}</small>` : ""}</div>`;
+  const th = (key, label, num) => `<th data-s="${key}" class="${num ? "num " : ""}${S.sort === key ? "sorted" + (S.asc ? " asc" : "") : ""}">${label}</th>`;
+  const rows = sortedUsers();
+  app.innerHTML = `
+  <header><div class="in"><div><b>🛠️ Admin dashboard</b> <span class="muted small">· updated ${S.loaded.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span></div>
+    <div class="row"><button id="refresh" class="btn sm">↻ Refresh</button><a class="btn sm" href="index.html">← Back to the app</a></div></div></header>
+  <main>
+    <div class="kpis">
+      ${kp("#4f46e5", k.total, "Users", `${k.active7} active in the last 7 days`)}
+      ${kp("#16a34a", k.today, "AI calls today", `${n0(k.calls7)} in 7 days`)}
+      ${kp("#0284c7", n0(k.calls30), "AI calls, 30 days", `${n0(k.inT + k.outT)} tokens`)}
+      ${kp(k.errRate > 10 ? "#dc2626" : "#d97706", k.errRate.toFixed(1) + "%", "Failed calls, 30 days", `${n0(k.err30)} failed`)}
+      ${kp("#7c3aed", usd(k.cost30), "Estimated AI cost, 30 days", "based on the prices in settings")}
+    </div>
+    <div class="card"><h2>📈 AI calls per day (last 30 days)</h2>${barChart(S.data.series)}</div>
+
+    <div class="card"><div class="row between" style="margin-bottom:10px"><h2 style="margin:0">👥 Users</h2><input id="q" placeholder="Search email" value="${esc(S.q)}" style="max-width:220px"></div>
+      <div class="tw"><table><thead><tr>${th("email", "User")}${th("joined", "Joined")}${th("last", "Last seen")}${th("days", "Days active", 1)}${th("logs", "Logs", 1)}${th("analysed", "Analysed", 1)}${th("today", "Calls today", 1)}${th("c7", "7 days", 1)}${th("total", "Total", 1)}${th("errors", "Errors", 1)}${th("cost", "Est. cost", 1)}<th></th></tr></thead>
+      <tbody>${rows.map((u) => `<tr><td class="user"><b>${esc(u.email)}</b>${u.is_admin ? '<span class="badge acc">admin</span> ' : ""}<span class="steps" title="Targets, meal plan, first log"><span class="${u.has_targets ? "on" : ""}">T</span><span class="${u.has_plan ? "on" : ""}">P</span><span class="${Number(u.logs_count) > 0 ? "on" : ""}">L</span></span>${u.goal ? `<span class="muted small"> ${esc(u.goal)}</span>` : ""}</td>
+        <td>${rel(u.created_at)}</td><td>${rel(lastSeen(u))}</td><td class="num">${n0(u.active_days)}</td><td class="num">${n0(u.logs_count)}</td><td class="num">${n0(u.analysed_count)}</td>
+        <td class="num">${n0(u.calls_today)}</td><td class="num">${n0(u.calls_7d)}</td><td class="num">${n0(u.calls_total)}</td>
+        <td class="num">${Number(u.errors_total) ? `<span class="badge bad">${n0(u.errors_total)}</span>` : "0"}</td>
+        <td class="num">${usd(Number(u.input_tokens || 0) / 1e6 * cfg.price_in_per_m + Number(u.output_tokens || 0) / 1e6 * cfg.price_out_per_m)}</td>
+        <td><button class="btn sm" data-reset="${u.id}" data-email="${esc(u.email)}">Reset password</button> <button class="btn sm danger" data-del="${u.id}" data-email="${esc(u.email)}">Delete</button></td></tr>`).join("") || '<tr><td colspan="12" class="muted">No users match.</td></tr>'}</tbody></table></div>
+      <p class="muted small" style="margin-top:8px">T = targets set, P = meal plan made, L = at least one log. "Days active" counts distinct days with an entry, a measurement or an AI call. Click a column heading to sort.</p></div>
+
+    <div class="card"><h2>➕ Add a user</h2>
+      <div class="row"><input id="nu_email" type="email" placeholder="friend@example.com" style="flex:1;min-width:220px"><input id="nu_pw" placeholder="Temporary password" style="min-width:200px" value="${genPw()}"><button id="nu_gen" class="btn">Generate</button><button id="nu_add" class="btn primary">Create account</button></div>
+      <div id="nu_out" class="callout ok hidden" style="margin-top:12px"></div></div>
+
+    <div class="card"><h2>⚠️ Recent AI errors</h2>
+      ${S.data.recent_errors.length ? `<div class="tw"><table><tr><th>When</th><th>User</th><th>Action</th><th>Model</th><th>Detail</th></tr>${S.data.recent_errors.map((e) => `<tr><td>${rel(e.created_at)}</td><td>${esc(e.email)}</td><td>${esc(e.action)}</td><td>${esc(e.model)}</td><td style="white-space:normal;max-width:380px;word-break:break-word">${esc(e.error)}</td></tr>`).join("")}</table></div>` : '<p class="muted">No errors recorded. 🎉</p>'}</div>
+
+    <div class="card"><h2>🤖 AI settings (read only)</h2>
+      <div class="kv"><div><small>Provider</small><b>${esc(cfg.provider)}</b></div><div><small>Model</small><b>${esc(cfg.model)}</b></div><div><small>API key</small><b>${cfg.key_set ? "✅ set" : "❌ missing"}</b></div><div><small>Daily limit per user</small><b>${cfg.daily_limit} AI requests</b></div><div><small>Price used for estimates</small><b>$${cfg.price_in_per_m} in / $${cfg.price_out_per_m} out per 1M tokens</b></div><div><small>Timezone for "today"</small><b>${esc(cfg.timezone)}</b></div></div>
+      <p class="muted small" style="margin-top:10px">To change the model, key, limit or prices, edit the secrets in Supabase (Edge Functions, Secrets): <code>LLM_PROVIDER</code>, <code>LLM_MODEL</code>, <code>LLM_API_KEY</code>, <code>DAILY_LIMIT</code>, <code>PRICE_IN_PER_M</code>, <code>PRICE_OUT_PER_M</code>. No code change or redeploy is needed. Keys are never shown here.</p></div>
+  </main>`;
+
+  $("#refresh").onclick = (e) => run(e.target, load);
+  $("#q").oninput = (e) => { S.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $("#q"); q.focus(); q.setSelectionRange(pos, pos); };
+  $$("th[data-s]").forEach((h) => (h.onclick = () => { if (S.sort === h.dataset.s) S.asc = !S.asc; else { S.sort = h.dataset.s; S.asc = h.dataset.s === "email"; } render(); }));
+  $("#nu_gen").onclick = () => { $("#nu_pw").value = genPw(); };
+  $("#nu_add").onclick = (e) => run(e.target, async () => {
+    const email = $("#nu_email").value.trim(), password = $("#nu_pw").value;
+    await callAdmin("create_user", { email, password });
+    const msg = `Hi! Your account for the Fitness Tracker is ready.\nOpen: ${location.origin}${location.pathname.replace(/admin\.html.*$/, "")}\nEmail: ${email}\nPassword: ${password}\nPlease change your password after logging in (Targets tab, bottom of the page).`;
+    await load();
+    const out = $("#nu_out"); out.classList.remove("hidden");
+    out.innerHTML = `<b>Account created.</b> Send this message to your friend:<pre style="white-space:pre-wrap;margin:8px 0;font:inherit">${esc(msg)}</pre><button class="btn sm" id="cp">Copy message</button>`;
+    $("#cp").onclick = () => navigator.clipboard.writeText(msg).then(() => toast("Copied.", "ok"));
+  });
+  $$("[data-reset]").forEach((b) => (b.onclick = () => run(b, async () => {
+    const pw = prompt(`New password for ${b.dataset.email} (min 8 characters):`, genPw()); if (!pw) return;
+    await callAdmin("reset_password", { user_id: b.dataset.reset, password: pw });
+    toast(`Password reset. New password: ${pw}`, "ok");
+  })));
+  $$("[data-del]").forEach((b) => (b.onclick = () => run(b, async () => {
+    if (prompt(`This permanently deletes ${b.dataset.email} and ALL their data.\nType their email to confirm:`) !== b.dataset.email) return;
+    await callAdmin("delete_user", { user_id: b.dataset.del }); toast("User deleted.", "ok"); await load();
+  })));
+}
+async function run(btn, fn) { const old = btn.disabled; btn.disabled = true; try { await fn(); } catch (e) { toast(e.message || String(e), "err"); } finally { btn.disabled = old; } }
+
+boot();
+</script>
+</body>
+</html>

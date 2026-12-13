@@ -1,0 +1,1302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<title>Fitness & Nutrition Tracker</title>
+<style>
+:root {
+  --bg:#f4f5fb; --card:#ffffff; --text:#1b2130; --muted:#667085; --line:#e6e9f2; --soft:#f0f2f9;
+  --accent:#4f46e5; --accent-text:#ffffff;
+  --cal:#f97316; --pro:#ef4444; --carb:#eab308; --fat:#8b5cf6; --fib:#22c55e; --wat:#06b6d4;
+  --ok:#16a34a; --warn:#d97706; --bad:#dc2626;
+  --radius:16px; --shadow:0 1px 2px rgba(16,24,40,.05), 0 6px 20px rgba(16,24,40,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#0e1116; --card:#171b23; --text:#e9ecf3; --muted:#9aa4b5; --line:#262c39; --soft:#1e2430;
+    --accent:#818cf8; --accent-text:#0b0d18;
+    --cal:#fb923c; --pro:#f87171; --carb:#facc15; --fat:#a78bfa; --fib:#4ade80; --wat:#22d3ee;
+    --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --shadow:none;
+  }
+}
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
+button,input,select,textarea { font:inherit; color:inherit; }
+h1,h2,h3,h4,p { margin:0; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.muted { color:var(--muted); }
+.small { font-size:13px; }
+.hidden { display:none !important; }
+.wrap { max-width:1000px; margin:0 auto; padding:16px 16px calc(100px + env(safe-area-inset-bottom)); }
+
+/* header + nav */
+.top { position:sticky; top:0; z-index:20; background:var(--card); border-bottom:1px solid var(--line); padding-top:env(safe-area-inset-top); }
+.top-in { max-width:1000px; margin:0 auto; padding:10px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.brand { font-weight:700; font-size:17px; display:flex; align-items:center; gap:8px; }
+.who { display:flex; align-items:center; gap:8px; }
+.avatar { width:32px; height:32px; border-radius:50%; background:var(--accent); color:var(--accent-text); display:grid; place-items:center; font-weight:700; font-size:14px; }
+.tabs { position:fixed; left:0; right:0; bottom:0; z-index:30; display:flex; gap:2px; background:var(--card); border-top:1px solid var(--line); padding:6px 6px calc(6px + env(safe-area-inset-bottom)); }
+.tabs button { flex:1; background:none; border:0; border-radius:12px; padding:6px 2px; display:flex; flex-direction:column; align-items:center; gap:1px; color:var(--muted); cursor:pointer; font-size:11.5px; }
+.tabs .ic { font-size:20px; line-height:1.2; }
+.tabs button.on { color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,transparent); font-weight:600; }
+@media (min-width:820px) {
+  .wrap { padding-bottom:56px; }
+  .tabs { position:static; max-width:1000px; margin:14px auto 0; padding:0 16px; border:0; background:none; justify-content:flex-start; gap:8px; }
+  .tabs button { flex:none; flex-direction:row; gap:8px; padding:9px 16px; font-size:14px; border:1px solid var(--line); background:var(--card); border-radius:999px; }
+  .tabs button.on { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
+}
+
+/* cards + layout */
+.card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:18px; margin-bottom:14px; box-shadow:var(--shadow); }
+.card > h2, .sec-h { font-size:17px; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+.sec-h { margin-top:22px; }
+.grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
+.row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.between { justify-content:space-between; }
+.hero { background:linear-gradient(135deg,#4f46e5,#7c3aed); color:#fff; border-radius:20px; padding:20px; margin-bottom:14px; }
+.hero h1 { font-size:22px; }
+.hero p { opacity:.9; margin-top:4px; }
+
+/* buttons */
+.btn { border:1px solid var(--line); background:var(--card); border-radius:12px; padding:11px 16px; cursor:pointer; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; text-decoration:none; color:var(--text); }
+.btn.primary { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
+.btn.danger { color:var(--bad); }
+.btn.sm { min-height:34px; padding:6px 12px; font-size:13px; border-radius:10px; }
+.btn:disabled { opacity:.6; cursor:progress; }
+.link { background:none; border:0; color:var(--accent); cursor:pointer; padding:0; font-weight:600; }
+.spin { width:16px; height:16px; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; display:inline-block; animation:sp .7s linear infinite; }
+.spin.big { width:34px; height:34px; border-width:3px; color:var(--accent); }
+@keyframes sp { to { transform:rotate(360deg); } }
+.splash { display:grid; place-items:center; height:60vh; }
+.seg { display:inline-flex; background:var(--soft); border-radius:12px; padding:3px; gap:2px; }
+.seg button { border:0; background:none; padding:7px 16px; border-radius:10px; cursor:pointer; font-weight:600; font-size:13px; color:var(--muted); }
+.seg button.on { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.15); }
+.navbar { display:flex; align-items:center; gap:8px; }
+.navbar .lbl { font-weight:700; min-width:140px; text-align:center; }
+.iconbtn { width:36px; height:36px; border-radius:10px; border:1px solid var(--line); background:var(--card); cursor:pointer; font-size:16px; }
+.iconbtn:disabled { opacity:.35; cursor:default; }
+
+/* forms */
+.field label { display:block; font-size:13px; font-weight:600; margin-bottom:5px; }
+.field .req { color:var(--bad); }
+.field input, .field select, .field textarea { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); min-height:44px; }
+.field textarea { min-height:70px; resize:none; overflow:hidden; }
+.field small { display:block; margin-top:4px; color:var(--muted); font-size:12px; }
+.field .err { display:none; color:var(--bad); }
+.field.invalid input, .field.invalid select { border-color:var(--bad); }
+.field.invalid .err { display:block; }
+.unit { position:relative; }
+.unit input { padding-right:44px; }
+.unit span { position:absolute; right:12px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:13px; }
+.form-sec { margin-top:18px; }
+.form-sec:first-child { margin-top:0; }
+.form-sec > h3 { font-size:14px; margin-bottom:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+details > summary { cursor:pointer; list-style:none; }
+details > summary::-webkit-details-marker { display:none; }
+.acc-sum { display:flex; align-items:center; justify-content:space-between; gap:10px; font-weight:700; font-size:16px; }
+.acc-sum::after { content:"▾"; color:var(--muted); transition:transform .2s; }
+details[open] > .acc-sum::after { transform:rotate(180deg); }
+
+/* badges, chips, callouts */
+.badge { display:inline-flex; align-items:center; gap:5px; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:600; background:var(--soft); color:var(--muted); white-space:nowrap; }
+.badge.ok { background:color-mix(in srgb,var(--ok) 16%,var(--card)); color:var(--ok); }
+.badge.warn, .badge.work { background:color-mix(in srgb,var(--warn) 18%,var(--card)); color:var(--warn); }
+.badge.bad { background:color-mix(in srgb,var(--bad) 16%,var(--card)); color:var(--bad); }
+.dt { background:color-mix(in srgb,var(--c) 16%,var(--card)); color:var(--c); }
+.dt-veg { --c:#16a34a; } .dt-nonveg { --c:#dc2626; } .dt-egg { --c:#d97706; } .dt-fast { --c:#7c3aed; } .dt-flex { --c:#64748b; }
+.chip { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; background:var(--soft); color:var(--text); }
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chips.tight { gap:4px; }
+.chips.tight .chip { padding:1px 8px; font-size:11.5px; }
+.callout { border-radius:12px; padding:12px 14px; background:var(--soft); }
+.callout.warn { background:color-mix(in srgb,var(--warn) 14%,var(--card)); }
+.callout.bad { background:color-mix(in srgb,var(--bad) 13%,var(--card)); }
+.callout.ok { background:color-mix(in srgb,var(--ok) 13%,var(--card)); }
+.callout b { display:block; margin-bottom:2px; }
+ul.pts { margin:6px 0 0; padding:0; list-style:none; display:grid; gap:6px; }
+ul.pts li { position:relative; padding-left:20px; }
+ul.pts li::before { content:""; position:absolute; left:4px; top:.6em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+ol.steps { list-style:none; counter-reset:s; margin:8px 0 0; padding:0; display:grid; gap:8px; }
+ol.steps li { counter-increment:s; display:flex; gap:12px; align-items:flex-start; background:var(--soft); border-radius:12px; padding:10px 12px; }
+ol.steps li::before { content:counter(s); flex:none; width:24px; height:24px; border-radius:50%; background:var(--accent); color:var(--accent-text); display:grid; place-items:center; font-size:12px; font-weight:700; margin-top:1px; }
+
+/* nutrient colours */
+.n-cal { --c:var(--cal); } .n-pro { --c:var(--pro); } .n-carb { --c:var(--carb); } .n-fat { --c:var(--fat); } .n-fib { --c:var(--fib); } .n-wat { --c:var(--wat); }
+.tint { background:color-mix(in srgb,var(--c) 12%,var(--card)); border:1px solid color-mix(in srgb,var(--c) 30%,var(--line)); }
+
+/* targets dashboard */
+.cal-hero { display:flex; gap:18px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.cal-hero .big { font-size:46px; font-weight:800; line-height:1; color:var(--cal); }
+.macro-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-top:14px; }
+.macro { border-radius:14px; padding:14px; }
+.macro .em { font-size:22px; }
+.macro .v { font-size:26px; font-weight:800; color:var(--c); line-height:1.1; margin-top:4px; }
+.macro .v small { font-size:13px; font-weight:600; color:var(--muted); }
+.macro .l { font-weight:600; font-size:13px; }
+.macro .s { color:var(--muted); font-size:12px; margin-top:2px; }
+.legend { display:flex; gap:12px; flex-wrap:wrap; margin-top:8px; font-size:12px; color:var(--muted); justify-content:center; }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; }
+.steps-start { display:grid; gap:8px; }
+.stp { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:12px; background:var(--soft); }
+.stp .dot { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; font-size:13px; font-weight:700; background:var(--line); color:var(--muted); flex:none; }
+.stp.done .dot { background:var(--ok); color:#fff; }
+.stp .t { flex:1; }
+
+/* compact vitamins & minerals table */
+.mt-head { display:flex; align-items:center; gap:8px; padding:8px 4px 4px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+.mt-head:not(:first-child) { margin-top:8px; }
+.mt-row { display:grid; grid-template-columns:30px minmax(110px,.9fr) 88px 2fr; gap:10px; align-items:center; padding:8px 10px; border-left:4px solid var(--c); background:color-mix(in srgb,var(--c) 7%,var(--card)); border-radius:10px; margin-bottom:4px; }
+.mt-row .em { width:28px; height:28px; border-radius:8px; display:grid; place-items:center; font-size:15px; background:color-mix(in srgb,var(--c) 20%,var(--card)); }
+.mt-row .nm { font-weight:600; line-height:1.2; }
+.mt-row .nm small { display:block; color:var(--muted); font-weight:400; font-size:11.5px; }
+.mt-row .tv { font-weight:800; color:var(--c); text-align:right; white-space:nowrap; }
+.mt-row .tv small { color:var(--muted); font-weight:600; }
+@media (max-width:640px) {
+  .mt-row { grid-template-columns:30px 1fr auto; row-gap:4px; }
+  .mt-row .src { grid-column:2 / -1; }
+}
+
+/* outlook */
+.ol-row { display:grid; grid-template-columns:90px 1fr; gap:14px; padding:12px 0; border-top:1px solid var(--line); }
+.ol-row:first-of-type { border-top:0; }
+.ol-when { font-weight:800; }
+.ol-when small { display:block; font-weight:500; color:var(--muted); font-size:12px; }
+.ol-num { font-size:19px; font-weight:800; }
+.ol-num small { font-weight:600; color:var(--muted); font-size:12px; }
+@media (max-width:560px) { .ol-row { grid-template-columns:1fr; gap:4px; } }
+.chart { width:100%; height:auto; display:block; }
+.chart text { fill:var(--muted); font-size:11px; }
+
+/* progress bars */
+.bars { display:grid; gap:12px; }
+.bar-row .top2 { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:14px; margin-bottom:5px; flex-wrap:wrap; }
+.bar { height:10px; border-radius:99px; background:color-mix(in srgb,var(--c) 14%,var(--soft)); overflow:hidden; }
+.bar > span { display:block; height:100%; border-radius:99px; background:var(--c); transition:width .5s ease; }
+.bar.over > span { background:repeating-linear-gradient(45deg,var(--c),var(--c) 6px,color-mix(in srgb,var(--c) 70%,#fff) 6px,color-mix(in srgb,var(--c) 70%,#fff) 12px); }
+
+/* meal pattern rows */
+.quick { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:0 0 10px; }
+.quick .chip { border:1px solid var(--line); background:var(--card); cursor:pointer; padding:5px 12px; font-size:12.5px; }
+.pgrid-h { display:none; }
+.prow { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px 8px; padding:10px 10px 10px 12px; margin-bottom:6px; border-radius:12px; border:1px solid var(--line); border-left:5px solid var(--c); background:color-mix(in srgb,var(--c) 6%,var(--card)); }
+.prow .pd { grid-column:1/-1; display:flex; align-items:center; gap:10px; font-weight:700; }
+.prow .pt, .prow .pn { grid-column:1/-1; }
+.prow select, .prow input[type=text] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--card); min-height:34px; font-size:13px; }
+.prow .pt select { font-weight:700; color:var(--c); }
+.prow .pc::before { content:attr(data-l); display:block; font-size:10.5px; color:var(--muted); margin-bottom:1px; }
+.prow input[type=checkbox], .selall { width:18px; height:18px; accent-color:var(--accent); flex:none; }
+@media (min-width:820px) {
+  .pgrid-h, .prow { grid-template-columns:118px 150px repeat(3, minmax(110px,1fr)) minmax(120px,1.2fr); gap:8px; align-items:center; }
+  .pgrid-h { display:grid; padding:0 10px 6px 17px; font-size:12px; color:var(--muted); font-weight:700; }
+  .prow { padding:6px 10px 6px 12px; }
+  .prow .pd, .prow .pt, .prow .pn { grid-column:auto; }
+  .prow .pc::before { display:none; }
+}
+
+/* plan view */
+.wk { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; }
+.wk-col { background:none; border:1px solid transparent; border-radius:12px; padding:6px 2px; display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; }
+.wk-col.on { background:var(--soft); border-color:var(--line); }
+.wk-col.empty { cursor:default; opacity:.5; }
+.wk-bars { position:relative; width:70%; max-width:34px; height:84px; background:var(--soft); border-radius:8px; overflow:hidden; display:flex; align-items:flex-end; }
+.wk-bar { width:100%; background:var(--cal); border-radius:6px 6px 0 0; }
+.wk-tg { position:absolute; left:0; right:0; border-top:2px dashed var(--text); opacity:.55; }
+.wk-val { font-size:11px; color:var(--muted); }
+.wk-day { font-size:12px; font-weight:700; padding:1px 8px; border-radius:99px; }
+.pills { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:12px; }
+.pills button { border:1px solid var(--line); background:var(--card); border-radius:99px; padding:7px 14px; cursor:pointer; white-space:nowrap; font-weight:600; font-size:13px; }
+.pills button.on { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
+.pills button:disabled { opacity:.4; cursor:default; }
+.meal { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:10px; background:var(--card); }
+.meal.skipped { background:var(--soft); opacity:.75; }
+.meal-h { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.meal-h .em { font-size:24px; }
+.meal-h .mt { font-weight:700; }
+.meal-h .ml { margin-left:auto; text-align:right; font-weight:800; color:var(--cal); }
+.meal-h .ml small { display:block; color:var(--muted); font-weight:500; font-size:11px; }
+.item { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-top:1px dashed var(--line); }
+.item:first-of-type { border-top:0; }
+.item .po { color:var(--muted); font-size:13px; text-align:right; }
+.mm { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.mm .chip { background:color-mix(in srgb,var(--c) 14%,var(--card)); }
+.mm .chip b { color:var(--c); }
+.prog { height:10px; border-radius:99px; background:var(--soft); overflow:hidden; margin:10px 0 6px; }
+.prog > span { display:block; height:100%; background:linear-gradient(90deg,var(--accent),#7c3aed); transition:width .4s; }
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px; }
+.stat { border-radius:12px; padding:12px; text-align:center; }
+.stat b { display:block; font-size:22px; color:var(--c); }
+.stat span { font-size:12px; color:var(--muted); }
+
+/* log */
+.entry { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); margin-bottom:12px; box-shadow:var(--shadow); overflow:hidden; }
+.entry > summary { padding:14px 16px; display:flex; align-items:center; gap:14px; }
+.entry > summary::after { content:"▾"; color:var(--muted); margin-left:auto; transition:transform .2s; }
+.entry[open] > summary::after { transform:rotate(180deg); }
+.datebox { width:50px; flex:none; text-align:center; border-radius:12px; background:var(--soft); padding:6px 0; }
+.datebox b { display:block; font-size:20px; line-height:1.1; }
+.datebox span { font-size:11px; color:var(--muted); text-transform:uppercase; }
+.e-main { min-width:0; flex:1; }
+.e-main .t1 { font-weight:700; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.e-main .t2 { font-size:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.e-body { padding:0 16px 16px; border-top:1px solid var(--line); }
+.logged { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin-top:14px; }
+.logged .blk { background:var(--soft); border-radius:12px; padding:12px; }
+.logged .blk h4 { font-size:13px; margin-bottom:2px; }
+.an-sec { margin-top:18px; }
+.an-sec > h4 { font-size:15px; display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.mbar { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); }
+.mrow { background:var(--soft); border-radius:12px; padding:10px 12px; }
+.mrow .top2 { display:flex; justify-content:space-between; font-size:13px; margin-bottom:5px; gap:8px; }
+.mrow .b { height:7px; border-radius:99px; background:var(--line); overflow:hidden; }
+.mrow .b > span { display:block; height:100%; border-radius:99px; }
+.skel { height:14px; border-radius:8px; background:linear-gradient(90deg,var(--soft),var(--line),var(--soft)); background-size:200% 100%; animation:sh 1.2s infinite; margin:10px 0; }
+@keyframes sh { to { background-position:-200% 0; } }
+.empty-s { text-align:center; padding:30px 10px; }
+.empty-s .big { font-size:42px; }
+.hint-pill { margin-top:8px; display:inline-flex; gap:6px; align-items:center; padding:6px 12px; border-radius:999px; font-size:13px; }
+table.t { width:100%; border-collapse:collapse; font-size:14px; }
+table.t th, table.t td { padding:9px 8px; text-align:left; border-bottom:1px solid var(--line); }
+table.t th { font-size:12px; color:var(--muted); font-weight:700; }
+table.t tr.click { cursor:pointer; }
+table.t tr.click:hover { background:var(--soft); }
+.tw { overflow-x:auto; }
+.minibar { height:8px; border-radius:99px; background:var(--soft); overflow:hidden; min-width:60px; }
+.minibar > span { display:block; height:100%; background:var(--accent); border-radius:99px; }
+
+/* toast + login */
+#toasts { position:fixed; left:0; right:0; bottom:calc(86px + env(safe-area-inset-bottom)); z-index:60; display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; padding:0 14px; }
+@media (min-width:820px) { #toasts { bottom:24px; } }
+.toast { background:#1f2937; color:#fff; padding:11px 16px; border-radius:12px; font-size:14px; box-shadow:0 8px 24px rgba(0,0,0,.25); max-width:560px; animation:tin .2s ease; }
+.toast.ok { background:#166534; } .toast.err { background:#991b1b; }
+.toast.out { opacity:0; transition:opacity .4s; }
+@keyframes tin { from { transform:translateY(8px); opacity:0; } }
+.login { max-width:400px; margin:7vh auto 0; }
+.login .logo { font-size:44px; text-align:center; }
+.pw { position:relative; }
+.pw button { position:absolute; right:6px; top:50%; transform:translateY(-50%); background:none; border:0; color:var(--muted); cursor:pointer; padding:8px; }
+@media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toasts" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+
+/* ================= setup ================= */
+const CFG = window.APP_CONFIG || {};
+const app = document.getElementById("app");
+if (!CFG.SUPABASE_URL || CFG.SUPABASE_URL.includes("YOUR-PROJECT")) {
+  app.innerHTML = '<div class="wrap"><div class="card login"><h2>Not configured</h2><p class="muted">Open <code>config.js</code> and add your Supabase URL and key.</p></div></div>';
+  throw new Error("config.js not filled in");
+}
+let BASE_URL;
+try { BASE_URL = new URL(CFG.SUPABASE_URL.trim()).origin; }
+catch (e) {
+  app.innerHTML = '<div class="wrap"><div class="card login"><h2>Not configured</h2><p class="muted">The SUPABASE_URL in <code>config.js</code> is not a valid address.</p></div></div>';
+  throw e;
+}
+const sb = supabase.createClient(BASE_URL, CFG.SUPABASE_ANON_KEY.trim());
+
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const DAY_TYPES = ["Veg", "Non-veg", "Egg day", "Fasting", "Flexible"];
+const MEAL_MODES = ["Normal", "Light", "Light fasting food", "Skip"];
+const DT = {
+  "Veg": { cls: "veg", em: "🥦" }, "Non-veg": { cls: "nonveg", em: "🍗" }, "Egg day": { cls: "egg", em: "🥚" },
+  "Fasting": { cls: "fast", em: "🌙" }, "Flexible": { cls: "flex", em: "🍽️" },
+};
+const dtInfo = (t) => DT[t] || DT.Flexible;
+const MEAL_EM = (m) => (/breakfast/i.test(m) ? "🌅" : /lunch/i.test(m) ? "🍛" : /snack/i.test(m) ? "🍎" : /dinner/i.test(m) ? "🌙" : "🍽️");
+
+const FIELDS = [
+  { k: "name", l: "Name", t: "text", ph: "What should we call you?" },
+  { k: "age", l: "Age", t: "number", u: "years", req: 1, ph: "29" },
+  { k: "gender", l: "Gender", t: "select", o: ["Male", "Female", "Other"], req: 1 },
+  { k: "height", l: "Height", t: "number", u: "cm", req: 1, ph: "170" },
+  { k: "weight", l: "Current weight", t: "number", u: "kg", req: 1, ph: "75" },
+  { k: "target_weight", l: "Target weight", t: "number", u: "kg", hint: "Optional. Helps set a sensible protein target." },
+  { k: "lifestyle", l: "Lifestyle outside workouts", t: "select", req: 1, o: [
+    "Sedentary (desk job, little walking)", "Lightly active (some walking / standing)",
+    "Moderately active (on feet much of the day)", "Very active (physical job)"] },
+  { k: "workout_days", l: "Workout days per week", t: "select", o: ["0", "1", "2", "3", "4", "5", "6", "7"] },
+  { k: "workout_type", l: "Workout type", t: "text", ph: "Gym, running, yoga..." },
+  { k: "goal", l: "Your goal", t: "select", req: 1, o: ["Fat loss", "Muscle gain", "Maintenance", "Body recomposition (lose fat, build muscle)"] },
+  { k: "diet", l: "Diet type", t: "select", req: 1, o: ["Vegetarian", "Eggetarian", "Non-vegetarian", "Both veg and non-veg", "Vegan"], hint: '"Both veg and non-veg" fits you if you eat everything and keep some days vegetarian.' },
+  { k: "city", l: "City / region", t: "text", ph: "Solapur, Maharashtra", hint: "Used to suggest foods available near you." },
+  { k: "avoid", l: "Foods to avoid / allergies", t: "text", ph: "None" },
+  { k: "health", l: "Health conditions", t: "text", ph: "Optional" },
+];
+const FORM_SECTIONS = [
+  ["🙂 About you", ["name", "age", "gender", "height", "weight", "target_weight"]],
+  ["🏃 Activity", ["lifestyle", "workout_days", "workout_type"]],
+  ["🎯 Goal & food", ["goal", "diet", "city", "avoid", "health"]],
+];
+
+const MICRO_META = [
+  { re: /iron/i, g: "Minerals", c: "#dc2626", e: "🩸", why: "Carries oxygen in your blood" },
+  { re: /calcium/i, g: "Minerals", c: "#0284c7", e: "🦴", why: "Strong bones and teeth" },
+  { re: /b12|cobalamin/i, g: "Vitamins", c: "#db2777", e: "⚡", why: "Energy and healthy nerves" },
+  { re: /vitamin d/i, g: "Vitamins", c: "#d97706", e: "☀️", why: "Bones and immunity" },
+  { re: /vitamin c/i, g: "Vitamins", c: "#ea580c", e: "🍊", why: "Immunity and recovery" },
+  { re: /vitamin a/i, g: "Vitamins", c: "#c2410c", e: "🥕", why: "Eyes and skin" },
+  { re: /folate|folic/i, g: "Vitamins", c: "#16a34a", e: "🥬", why: "Healthy cell growth" },
+  { re: /magnesium/i, g: "Minerals", c: "#0d9488", e: "🌰", why: "Muscles, sleep and recovery" },
+  { re: /potassium/i, g: "Minerals", c: "#7c3aed", e: "🍌", why: "Muscles and blood pressure" },
+  { re: /zinc/i, g: "Minerals", c: "#64748b", e: "🛡️", why: "Immunity and healing" },
+  { re: /sodium|salt/i, g: "Minerals", c: "#78716c", e: "🧂", why: "Stay BELOW this limit", limit: true },
+  { re: /omega/i, g: "Healthy fats", c: "#2563eb", e: "🐟", why: "Heart and brain health" },
+];
+function hashColor(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 55% 42%)`; }
+function microMeta(name) { return MICRO_META.find((m) => m.re.test(name)) || { g: "Other", c: hashColor(name), e: "💊", why: "" }; }
+
+const state = {
+  user: null, profile: null, plan: null, logs: [], measures: [], isAdmin: false,
+  tab: "profile", planDay: 0, planSel: new Set([0, 1, 2, 3, 4, 5, 6]), failedDays: [],
+  openLogs: new Set(), formOpen: false, editing: null, firstLoad: true,
+  logView: "month", logYear: 0, logMonth: "", firstLogYear: 0, progRange: "90",
+};
+
+/* ================= helpers ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const n0 = (x) => Math.round(Number(x) || 0).toLocaleString("en-IN");
+const n1 = (x) => (Math.round(Number(x) * 10) / 10).toLocaleString("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const todayStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const dayIdx = (s) => (new Date(s + "T00:00:00").getDay() + 6) % 7;
+const weekdayName = (s) => DAYS[dayIdx(s)];
+const firstName = () => (state.profile?.data?.name || "").trim().split(" ")[0] || (state.user?.email || "").split("@")[0];
+const monthName = (ym) => new Date(ym + "-01T00:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+const addMonth = (ym, d) => { let [y, m] = ym.split("-").map(Number); m += d; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${String(m).padStart(2, "0")}`; };
+const signedKg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + n1(Math.abs(v));
+
+function errMsg(e) {
+  const m = String(e?.message || e || "");
+  if (/failed to fetch|networkerror|load failed/i.test(m)) return "We can't reach the server. Please check your internet connection and try again.";
+  if (e?.code === "42P01" || /relation .* does not exist|schema cache|permission denied/i.test(m)) return "The database needs an update. Please tell the admin.";
+  if (/jwt expired|invalid jwt/i.test(m)) return "Your login has expired. Please log out and log in again.";
+  return m || "Something went wrong. Please try again.";
+}
+
+function toast(msg, kind = "info") {
+  const box = $("#toasts"); if (!box) return;
+  const el = document.createElement("div");
+  el.className = "toast " + kind;
+  el.textContent = (kind === "ok" ? "✅ " : kind === "err" ? "❌ " : "") + msg;
+  box.appendChild(el);
+  setTimeout(() => el.classList.add("out"), kind === "err" ? 7000 : 3000);
+  setTimeout(() => el.remove(), kind === "err" ? 7600 : 3600);
+}
+
+async function busy(btn, label, fn) {
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  if (label) btn.innerHTML = '<span class="spin"></span> ' + esc(label);
+  try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = old; }
+}
+
+// Turn run-together text into a clean list of points
+function points(text) {
+  let t = String(text ?? "").replace(/\r/g, "").trim();
+  if (!t) return [];
+  t = t.replace(/([.!?;])(\d{1,2}[.)]\s)/g, "$1 $2");
+  if (/^\s*1[.)]\s/.test(t)) {
+    for (let n = 2; n < 20; n++) {
+      const re = new RegExp("([^\\s\\d])" + n + "([.)]\\s)");
+      if (!re.test(t)) break;
+      t = t.replace(re, "$1 " + n + "$2");
+    }
+  }
+  if (/(^|[\s;])1[.)]\s/.test(t)) {
+    const parts = t.split(/(?:^|[\s;])(?=\d{1,2}[.)]\s)/).map((s) => s.replace(/^\d{1,2}[.)]\s*/, "").trim()).filter(Boolean);
+    if (parts.length > 1) return parts;
+  }
+  const lines = t.split("\n").map((s) => s.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
+  if (lines.length > 1) return lines;
+  if (t.length > 90 && t.includes(";")) return t.split(";").map((s) => s.trim()).filter(Boolean);
+  if (t.length > 60) {
+    const sents = t.replace(/([.!?])\s+(?=[A-Z])/g, "$1\n").split("\n").map((s) => s.trim()).filter(Boolean);
+    if (sents.length > 1) return sents;
+  }
+  return [t];
+}
+function splitFood(text) { return String(text ?? "").split(/\s*\+\s*|\n|;|,(?![^(]*\))/).map((s) => s.trim()).filter(Boolean); }
+function parseMicros(text) {
+  const t = String(text ?? "").trim();
+  if (!t) return [];
+  return t.split(/[,;]\s*(?=[A-Za-z])/).map((part) => {
+    const m = part.match(/^(.*?)[\s:]+([\d.,]+\s*[A-Za-zµ]*)\s*\(\s*~?(\d+)\s*%\s*\)/);
+    return m ? { name: m[1].trim(), amount: m[2].trim(), pct: Number(m[3]) } : { name: part.trim(), amount: "", pct: null };
+  }).filter((x) => x.name);
+}
+const bullets = (arr) => (arr.length ? `<ul class="pts">${arr.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : "");
+
+function statusOf(kind, ratio) {
+  if (kind === "pro" || kind === "fib") return ratio >= 0.9 ? ["Good", "ok"] : ratio >= 0.7 ? ["Almost", "warn"] : ["Low", "bad"];
+  return ratio < 0.9 ? ["Under", "warn"] : ratio > 1.1 ? ["Over", "bad"] : ["On target", "ok"];
+}
+function macroBars(a, t) {
+  const rows = [
+    ["cal", "🔥", "Calories", a.kcal, t.kcal, "kcal"], ["pro", "💪", "Protein", a.p, t.protein, "g"],
+    ["carb", "🍚", "Carbs", a.c, t.carbs, "g"], ["fat", "🥑", "Fat", a.f, t.fat, "g"], ["fib", "🌿", "Fibre", a.fi, t.fibre, "g"],
+  ];
+  return `<div class="bars">${rows.map(([k, em, l, v, tg, u]) => {
+    const ratio = tg > 0 ? v / tg : 0; const [lab, cls] = statusOf(k, ratio);
+    return `<div class="bar-row n-${k}"><div class="top2"><span>${em} ${l}</span><span><b>${n0(v)}</b> / ${n0(tg)} ${u} <span class="badge ${cls}">${lab}</span></span></div>
+      <div class="bar ${ratio > 1 ? "over" : ""}"><span style="width:${Math.min(ratio * 100, 100)}%"></span></div></div>`;
+  }).join("")}</div>`;
+}
+function microBars(text) {
+  const items = parseMicros(text);
+  if (!items.length) return bullets(points(text));
+  if (items.every((i) => i.pct === null)) return `<div class="chips">${items.map((i) => `<span class="chip">${esc(i.name)}</span>`).join("")}</div>`;
+  return `<div class="mbar">${items.map((i) => {
+    const meta = microMeta(i.name);
+    const p = i.pct ?? 0;
+    const col = meta.limit ? (p <= 100 ? "var(--ok)" : "var(--bad)") : p < 50 ? "var(--bad)" : p < 80 ? "var(--warn)" : "var(--ok)";
+    return `<div class="mrow"><div class="top2"><span>${meta.e} <b>${esc(i.name)}</b></span><span>${esc(i.amount)} · ${i.pct === null ? "" : p + "%"}</span></div>
+      <div class="b"><span style="width:${Math.min(p, 100)}%;background:${col}"></span></div></div>`;
+  }).join("")}</div>`;
+}
+
+/* ---------- server calls ---------- */
+async function callEdge(fn, action, extra = {}) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error("Please log in again.");
+  let r;
+  try {
+    r = await fetch(`${BASE_URL}/functions/v1/${fn}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: CFG.SUPABASE_ANON_KEY.trim() },
+      body: JSON.stringify({ action, ...extra }),
+    });
+  } catch (e) { throw new Error("We can't reach the server. Please check your internet connection and try again."); }
+  let data;
+  try { data = await r.json(); }
+  catch { throw new Error("The server had a problem (" + r.status + "). Please try again in a minute."); }
+  if (!r.ok && data.message) {
+    if (r.status === 404) throw new Error("This feature is not installed on the server yet. Please tell the admin.");
+    if (r.status === 401) throw new Error("Your login has expired. Please log out and log in again.");
+    throw new Error("The server had a problem. Please try again in a minute.");
+  }
+  if (data.error) { const e = new Error(data.error); e.code = data.code; throw e; }
+  return data;
+}
+const callFn = (action, extra) => callEdge("gemini", action, extra);
+
+async function loadProfile() { const { data, error } = await sb.from("profiles").select("*").eq("user_id", state.user.id).maybeSingle(); if (error) throw error; state.profile = data; }
+async function loadPlan() { const { data, error } = await sb.from("meal_plans").select("plan").eq("user_id", state.user.id).maybeSingle(); if (error) throw error; state.plan = data?.plan || null; }
+async function loadLogs() {
+  const y = state.logYear;
+  const { data, error } = await sb.from("logs").select("*").eq("user_id", state.user.id).gte("log_date", `${y}-01-01`).lte("log_date", `${y}-12-31`).order("log_date", { ascending: false }).limit(400);
+  if (error) throw error; state.logs = data || [];
+}
+async function loadMeasures() {
+  const { data, error } = await sb.from("measurements").select("*").eq("user_id", state.user.id).order("measured_on", { ascending: false }).limit(3000);
+  if (error) throw error;
+  state.measures = (data || []).map((m) => ({ ...m, weight_kg: m.weight_kg === null ? null : Number(m.weight_kg), waist_cm: m.waist_cm === null ? null : Number(m.waist_cm) }));
+}
+async function loadFirstYear() {
+  const { data } = await sb.from("logs").select("log_date").eq("user_id", state.user.id).order("log_date", { ascending: true }).limit(1);
+  state.firstLogYear = data?.[0] ? Number(data[0].log_date.slice(0, 4)) : new Date().getFullYear();
+}
+async function checkAdmin() { try { state.isAdmin = !!(await callEdge("admin", "whoami")).admin; } catch { state.isAdmin = false; } }
+
+function patternFromState() {
+  const s = state.profile?.pattern || [];
+  return DAYS.map((_, i) => {
+    const x = s[i] || {}, m = x.modes || {};
+    return { type: x.type || "Flexible", modes: { Breakfast: m.Breakfast || "Normal", Lunch: m.Lunch || "Normal", Dinner: m.Dinner || "Normal" }, notes: x.notes || "" };
+  });
+}
+const measureOn = (date) => state.measures.find((m) => m.measured_on === date);
+const latestWeight = () => state.measures.find((m) => m.weight_kg !== null);
+
+/* ================= auth + shell ================= */
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  state.user = session ? session.user : null;
+  sb.auth.onAuthStateChange((_e, s) => {
+    const was = state.user?.id;
+    state.user = s ? s.user : null;
+    if ((s?.user?.id || null) !== (was || null)) render();
+  });
+  render();
+}
+
+async function render() {
+  if (!state.user) return renderLogin();
+  app.innerHTML = '<div class="splash"><span class="spin big"></span></div>';
+  const today = todayStr();
+  if (!state.logYear) { state.logYear = Number(today.slice(0, 4)); state.logMonth = today.slice(0, 7); }
+  const res = await Promise.allSettled([loadProfile(), loadPlan(), loadLogs(), loadMeasures(), loadFirstYear(), checkAdmin()]);
+  if (res.slice(0, 4).some((r) => r.status === "rejected")) toast(errMsg(res.find((r) => r.status === "rejected").reason), "err");
+  if (state.firstLoad) {
+    state.firstLoad = false;
+    state.planDay = dayIdx(today);
+    state.tab = !state.profile?.targets ? "profile" : state.plan ? "log" : "plan";
+  }
+  renderShell();
+}
+
+function renderLogin() {
+  app.innerHTML = `
+  <div class="wrap"><div class="card login">
+    <div class="logo">🥗</div>
+    <h2 style="justify-content:center;margin:6px 0 4px">Fitness & Nutrition Tracker</h2>
+    <p class="muted" style="text-align:center;margin-bottom:16px">Log in with the email and password you received.</p>
+    <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="username" inputmode="email"></div>
+    <div class="field" style="margin-top:12px"><label for="pw">Password</label>
+      <div class="pw"><input id="pw" type="password" autocomplete="current-password"><button type="button" id="eye" aria-label="Show password">👁️</button></div></div>
+    <button id="go" class="btn primary" style="width:100%;margin-top:16px">Log in</button>
+    <p id="lerr" class="small hidden" style="color:var(--bad);margin-top:10px"></p>
+    <p class="muted small" style="margin-top:14px;text-align:center">Forgot your password? Ask the person who invited you. There is no public sign-up.</p>
+  </div></div>`;
+  $("#eye").onclick = () => { const i = $("#pw"); i.type = i.type === "password" ? "text" : "password"; };
+  const go = () => busy($("#go"), "Logging in...", async () => {
+    const err = $("#lerr"); err.classList.add("hidden");
+    const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
+    if (error) { err.textContent = error.message === "Invalid login credentials" ? "That email or password is not correct." : errMsg(error); err.classList.remove("hidden"); }
+  });
+  $("#go").onclick = go;
+  $("#pw").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+}
+
+function renderShell() {
+  const tabs = [["profile", "🎯", "Targets"], ["plan", "🍽️", "Meal plan"], ["log", "📒", "Daily log"], ["progress", "📏", "Progress"]];
+  const initial = firstName().charAt(0).toUpperCase() || "?";
+  app.innerHTML = `
+  <header class="top"><div class="top-in">
+    <div class="brand">🥗 <span>Fitness Tracker</span></div>
+    <div class="who">${state.isAdmin ? '<a class="btn sm" href="admin.html">🛠️ Admin</a>' : ""}<div class="avatar" title="${esc(state.user.email)}">${esc(initial)}</div><button id="out" class="btn sm">Log out</button></div>
+  </div></header>
+  <nav class="tabs" aria-label="Sections">${tabs.map(([k, ic, l]) => `<button data-tab="${k}" class="${state.tab === k ? "on" : ""}"><span class="ic">${ic}</span><span>${l}</span></button>`).join("")}</nav>
+  <main class="wrap" id="main"></main>`;
+  $("#out").onclick = () => sb.auth.signOut();
+  $$(".tabs button").forEach((b) => (b.onclick = () => { state.tab = b.dataset.tab; renderShell(); window.scrollTo(0, 0); }));
+  ({ profile: renderProfile, plan: renderPlan, log: renderLog, progress: renderProgress })[state.tab]();
+}
+const goTab = (t) => { state.tab = t; renderShell(); window.scrollTo(0, 0); };
+
+/* ================= TARGETS TAB ================= */
+function fieldHtml(f, val) {
+  const v = val ?? "";
+  const lab = `<label for="f_${f.k}">${f.l}${f.req ? ' <span class="req">*</span>' : ""}</label>`;
+  let ctl;
+  if (f.t === "select") ctl = `<select id="f_${f.k}"><option value="">Select...</option>${f.o.map((o) => `<option ${String(v) === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+  else if (f.u) ctl = `<div class="unit"><input id="f_${f.k}" type="number" inputmode="decimal" step="any" min="0" placeholder="${esc(f.ph || "")}" value="${esc(v)}"><span>${f.u}</span></div>`;
+  else ctl = `<input id="f_${f.k}" type="${f.t}" placeholder="${esc(f.ph || "")}" value="${esc(v)}">`;
+  return `<div class="field" data-k="${f.k}">${lab}${ctl}${f.hint ? `<small>${f.hint}</small>` : ""}<small class="err">This is needed to calculate your targets.</small></div>`;
+}
+
+function donut(parts) {
+  const size = 130, stroke = 18, r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  let off = 0;
+  const segs = parts.map((p) => { const len = c * p.frac; const s = `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" style="stroke:${p.color}" stroke-width="${stroke}" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}" transform="rotate(-90 ${size / 2} ${size / 2})"/>`; off += len; return s; }).join("");
+  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="Share of calories from protein, carbs and fat"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" style="stroke:var(--soft)" stroke-width="${stroke}"/>${segs}</svg>`;
+}
+
+/* ---- outlook: what to expect if you stay consistent ---- */
+function tdeeAt(p, w) {
+  const bmr = 10 * w + 6.25 * Number(p.height) - 5 * Number(p.age) + (p.gender === "Male" ? 5 : p.gender === "Female" ? -161 : -78);
+  const ls = String(p.lifestyle || "");
+  const base = /^Sedentary/.test(ls) ? 1.2 : /^Lightly/.test(ls) ? 1.3 : /^Moderately/.test(ls) ? 1.4 : 1.5;
+  return bmr * Math.min(base + (Number(p.workout_days) || 0) * 0.04, 1.9);
+}
+// weekly weight path if you eat the target on `adh` share of days and maintenance on the rest
+function simulateWeight(p, t, adh, weeks) {
+  const goal = String(p.goal || ""); const w0 = Number(p.weight); const tw = Number(p.target_weight) || 0;
+  let w = w0; const out = [w];
+  for (let k = 1; k <= weeks; k++) {
+    let d = adh * (t.calories - tdeeAt(p, w)) * 7 / 7700;
+    if (/^Fat|^Body/.test(goal)) { d = Math.max(d, -0.01 * w); if (tw > 0 && tw < w0) { if (w <= tw) d = 0; else if (w + d < tw) d = tw - w; } }
+    else if (/^Muscle/.test(goal)) { d = Math.min(d, 0.35); if (tw > w0) { if (w >= tw) d = 0; else if (w + d > tw) d = tw - w; } }
+    w += d; out.push(w);
+  }
+  return out;
+}
+const HORIZONS = [[1, "1 month"], [3, "3 months"], [6, "6 months"], [12, "1 year"]];
+const EXPECT = {
+  fat: {
+    1: ["Energy and sleep often settle as the routine becomes a habit", "Early drops include water weight, so ignore day-to-day ups and downs"],
+    3: ["Clothes may fit looser and your waist is likely to shrink", "Strength usually holds if protein and training stay steady"],
+    6: ["A clear change in shape, and stamina on walks and workouts often improves", "A good time to recalculate your targets, since your weight has dropped"],
+    12: ["A large, lasting change is possible if the habits stuck", "Plan a maintenance phase so the weight stays off"],
+  },
+  muscle: {
+    1: ["Training performance and recovery often improve", "Scale weight can rise quickly at first from extra food and stored carbs"],
+    3: ["Noticeable strength gains, especially if you are newer to lifting", "Measurements such as arms and chest may start to grow"],
+    6: ["Visible muscle fullness if training and protein are consistent", "Check that your waist is not growing faster than your strength"],
+    12: ["Substantial strength and size gains are realistic with steady training", "Consider a short fat-loss phase if you want to look leaner"],
+  },
+  recomp: {
+    1: ["The scale may barely move, so track waist and strength instead", "Energy and workout quality often improve"],
+    3: ["Waist may shrink a little while strength goes up", "Clothes can fit better even with similar weight"],
+    6: ["A visibly leaner, firmer look is possible with good protein and training", "Lifts should be clearly heavier than at the start"],
+    12: ["A noticeably different body composition at a similar weight", "Keep tracking waist and strength, not only weight"],
+  },
+  maint: {
+    1: ["Weight stays steady while you build the habit of logging", "Energy and workout consistency usually improve"],
+    3: ["Stable weight with better food quality and routine", "Strength and fitness can keep improving at maintenance"],
+    6: ["Habits feel automatic and weight stays within a small range", "A good time to choose a new goal if you want one"],
+    12: ["A year of steady habits is a strong base for any new goal", "Review your targets yearly or after any big change in weight"],
+  },
+};
+function outlookHtml(p, t) {
+  const need = ["age", "height", "weight", "gender", "lifestyle"].every((k) => p[k]);
+  if (!need || !t) return "";
+  const goal = String(p.goal || "");
+  const key = /^Fat/.test(goal) ? "fat" : /^Muscle/.test(goal) ? "muscle" : /^Body/.test(goal) ? "recomp" : "maint";
+  const w0 = Number(p.weight), tw = Number(p.target_weight) || 0;
+  const lo = simulateWeight(p, t, 0.7, 53), mid = simulateWeight(p, t, 0.85, 53), hi = simulateWeight(p, t, 1, 53);
+  const at = (arr, m) => arr[Math.min(Math.round(m * 4.345), 52)];
+  let reach = "";
+  if (tw > 0 && tw < w0 && (key === "fat" || key === "recomp")) { const wk = hi.findIndex((w) => w <= tw + 0.05); if (wk > 0) reach = `At full consistency you could reach your target weight of ${n1(tw)} kg in about ${Math.max(1, Math.round(wk / 4.345))} months.`; }
+  if (tw > w0 && key === "muscle") { const wk = hi.findIndex((w) => w >= tw - 0.05); if (wk > 0) reach = `At full consistency you could reach ${n1(tw)} kg in about ${Math.max(1, Math.round(wk / 4.345))} months.`; }
+  const rows = HORIZONS.map(([m, label]) => {
+    const a = at(mid, m), l = at(lo, m), h = at(hi, m); const d = a - w0;
+    const rng = [l, h].sort((x, y) => x - y);
+    return `<div class="ol-row"><div class="ol-when">${label}</div><div>
+      <div class="ol-num">${n1(a)} kg <small>(${signedKg(d)} kg · range ${n1(rng[0])} to ${n1(rng[1])} kg)</small></div>${bullets(EXPECT[key][m])}</div></div>`;
+  }).join("");
+  return `<h2 class="sec-h">🔮 What to expect if you stay consistent</h2>
+  <div class="card">
+    <p class="muted small">Starting from ${n1(w0)} kg and eating to your daily targets. The range covers following the plan about 70% to 100% of the time.</p>
+    ${reach ? `<div class="callout ok" style="margin:10px 0"><b>🎯 Target</b>${esc(reach)}</div>` : ""}
+    ${projChart(lo, mid, hi, tw > 0 ? tw : null)}
+    ${rows}
+    <div class="callout" style="margin-top:12px"><b>What "consistent" means</b>${bullets(["Calories within about 10% of your target on most days", "Protein target met on most days, especially training days", "Training the days you planned, and logging your weight weekly", "Recalculating targets every few kg, because your needs change as your weight changes"])}</div>
+    <p class="muted small" style="margin-top:10px">These are estimates from standard formulas, not promises. Real results vary with sleep, stress, water, health and how accurately you eat. This is not medical advice.</p>
+  </div>`;
+}
+function projChart(lo, mid, hi, target) {
+  const W = 640, H = 190, pl = 44, pr = 12, pt = 12, pb = 24, weeks = 52;
+  const all = [...lo, ...mid, ...hi, ...(target ? [target] : [])];
+  let vmin = Math.min(...all), vmax = Math.max(...all); const pad = (vmax - vmin) * 0.1 || 1; vmin -= pad; vmax += pad;
+  const X = (k) => pl + (W - pl - pr) * (k / weeks), Y = (v) => pt + (H - pt - pb) * (1 - (v - vmin) / (vmax - vmin));
+  const line = (a) => a.slice(0, weeks + 1).map((v, k) => `${k ? "L" : "M"}${X(k).toFixed(1)} ${Y(v).toFixed(1)}`).join(" ");
+  const band = hi.slice(0, weeks + 1).map((v, k) => `${X(k).toFixed(1)},${Y(v).toFixed(1)}`).join(" ") + " " + lo.slice(0, weeks + 1).map((v, k) => [X(k), Y(v)]).reverse().map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const grid = [0, 1, 2, 3].map((i) => { const v = vmin + ((vmax - vmin) * i) / 3; return `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`; }).join("");
+  const xl = [0, 3, 6, 9, 12].map((m) => `<text x="${X(m * 4.345)}" y="${H - 6}" text-anchor="middle">${m === 0 ? "Now" : m + "m"}</text>`).join("");
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Projected weight over 12 months">${grid}${xl}
+    <polygon points="${band}" style="fill:var(--accent);opacity:.15"/>
+    ${target ? `<line x1="${pl}" x2="${W - pr}" y1="${Y(target)}" y2="${Y(target)}" style="stroke:var(--ok)" stroke-dasharray="5 4"/><text x="${W - pr}" y="${Y(target) - 5}" text-anchor="end" style="fill:var(--ok)">target ${n1(target)} kg</text>` : ""}
+    <path d="${line(mid)}" fill="none" style="stroke:var(--accent)" stroke-width="2.5"/></svg>`;
+}
+
+function targetsHtml(t, p) {
+  if (!t) return "";
+  const kp = t.protein * 4, kc = t.carbs * 4, kf = t.fat * 9, ks = kp + kc + kf || 1;
+  const diff = t.calories - t.tdee, dp = t.tdee ? Math.round((diff / t.tdee) * 100) : 0;
+  const goalLine = diff === 0 ? "Matches your maintenance calories" : `${diff < 0 ? "−" : "+"}${n0(Math.abs(diff))} kcal vs your maintenance of ${n0(t.tdee)} (${dp > 0 ? "+" : ""}${dp}%)`;
+  const macro = (cls, em, v, u, l, s) => `<div class="macro tint n-${cls}"><div class="em">${em}</div><div class="v">${v}<small> ${u}</small></div><div class="l">${l}</div><div class="s">${s}</div></div>`;
+  const metas = (t.micros || []).map((m) => ({ ...m, meta: microMeta(m.name) }));
+  const groups = ["Vitamins", "Minerals", "Healthy fats", "Other"].map((g) => [g, metas.filter((m) => m.meta.g === g)]).filter(([, a]) => a.length);
+  return `
+  <div class="card"><h2>🔥 Your daily calories</h2>
+    <div class="cal-hero">
+      <div><div class="big">${n0(t.calories)}</div><div style="font-weight:700">kcal per day</div><p class="muted small" style="margin-top:6px">${esc(goalLine)}</p></div>
+      <div style="text-align:center">${donut([{ frac: kp / ks, color: "var(--pro)" }, { frac: kc / ks, color: "var(--carb)" }, { frac: kf / ks, color: "var(--fat)" }])}
+        <div class="legend"><span><i style="background:var(--pro)"></i>Protein ${Math.round(kp / ks * 100)}%</span><span><i style="background:var(--carb)"></i>Carbs ${Math.round(kc / ks * 100)}%</span><span><i style="background:var(--fat)"></i>Fat ${Math.round(kf / ks * 100)}%</span></div></div>
+    </div>
+    <div class="macro-grid">
+      ${macro("pro", "💪", n0(t.protein), "g", "Protein", "Builds and keeps muscle")}
+      ${macro("carb", "🍚", n0(t.carbs), "g", "Carbs", "Fuel for workouts")}
+      ${macro("fat", "🥑", n0(t.fat), "g", "Fat", "Hormones and absorption")}
+      ${macro("fib", "🌿", n0(t.fibre), "g", "Fibre", "Digestion and fullness")}
+      ${macro("wat", "💧", t.water, "litres", "Water", "Spread across the day")}
+    </div>
+    <details style="margin-top:14px"><summary class="acc-sum" style="font-size:14px">How were these calculated?</summary>
+      <div class="muted small" style="margin-top:8px"><ul class="pts">
+        <li>Body burn at rest (BMR): <b>${n0(t.bmr)} kcal</b>. Maintenance with your activity: <b>${n0(t.tdee)} kcal</b>.</li>
+        <li>Calories are adjusted for your goal, with a safety minimum.</li>
+        <li>Protein uses a ${t.ref} kg reference weight, so heavier people do not get an inflated number.</li>
+        <li>These are estimates. Watch your weekly weight trend and adjust.</li></ul></div></details>
+    ${t.note ? `<p class="muted small" style="margin-top:10px">${esc(t.note)}</p>` : ""}
+  </div>
+  <h2 class="sec-h">🧬 Your vitamins & minerals</h2>
+  <div class="card" style="padding:10px 12px">
+    ${groups.map(([g, arr]) => `<div class="mt-head">${g}</div>${arr.map((m) => `<div class="mt-row" style="--c:${m.meta.c}">
+      <div class="em">${m.meta.e}</div>
+      <div class="nm">${esc(m.name)}${m.meta.limit ? ' <span class="badge warn">limit</span>' : ""}${m.meta.why ? `<small>${esc(m.meta.why)}</small>` : ""}</div>
+      <div class="tv">${esc(m.target)} <small>${esc(m.unit)}</small></div>
+      <div class="src chips tight">${String(m.sources || "").split(/,\s*/).filter(Boolean).slice(0, 4).map((s) => `<span class="chip">${esc(s)}</span>`).join("")}</div></div>`).join("")}`).join("")}
+  </div>
+  ${outlookHtml(p, t)}`;
+}
+
+function renderProfile() {
+  const d = state.profile?.data || {};
+  const t = state.profile?.targets;
+  const hasPlan = !!(state.plan?.days || []).some(Boolean);
+  const done = [!!t, hasPlan, state.logs.length > 0];
+  const steps = [["Set up your profile and get your targets", "profile"], ["Plan your week of meals", "plan"], ["Log a day and get your analysis", "log"]];
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const lw = latestWeight();
+  const stale = t && lw && Number(d.weight) && Math.abs(lw.weight_kg - Number(d.weight)) >= 1;
+  $("#main").innerHTML = `
+  <div class="hero"><h1>${greet}, ${esc(firstName())} 👋</h1>
+    <p>${t ? "Here is your personal nutrition plan." : "Let's set you up. It takes about two minutes."}</p></div>
+  ${stale ? `<div class="callout warn" style="margin-bottom:14px"><b>⚖️ Your weight has changed</b>Your latest logged weight is <b>${n1(lw.weight_kg)} kg</b> (your profile says ${n1(d.weight)} kg). Updating your targets keeps them accurate.
+    <div class="row" style="margin-top:8px"><button id="upW" class="btn sm primary">Update my targets</button></div></div>` : ""}
+  ${done.every(Boolean) ? "" : `<div class="card"><h2>🚀 Getting started</h2><div class="steps-start">
+    ${steps.map(([l, tab], i) => `<div class="stp ${done[i] ? "done" : ""}"><div class="dot">${done[i] ? "✓" : i + 1}</div><div class="t">${l}</div>
+      ${!done[i] && (i === 0 || done[i - 1]) && tab !== "profile" ? `<button class="btn sm" data-go="${tab}">Open</button>` : ""}</div>`).join("")}</div></div>`}
+  <details class="card" id="formCard" ${t ? "" : "open"}>
+    <summary class="acc-sum">✏️ ${t ? "Edit my details" : "Your details"}</summary>
+    <div style="margin-top:14px">
+      ${FORM_SECTIONS.map(([title, keys]) => `<div class="form-sec"><h3>${title}</h3><div class="grid">${keys.map((k) => fieldHtml(FIELDS.find((f) => f.k === k), d[k])).join("")}</div></div>`).join("")}
+      <div class="row" style="margin-top:18px"><button id="saveGen" class="btn primary">✨ Save & calculate my targets</button><button id="saveOnly" class="btn">Save only</button></div>
+    </div>
+  </details>
+  <div id="targets">${targetsHtml(t, d)}</div>
+  <details class="card"><summary class="acc-sum">⚙️ Account & my data</summary>
+    <div style="margin-top:14px"><div class="field" style="max-width:320px"><label for="np">New password (min 8 characters)</label><input id="np" type="password" autocomplete="new-password"></div>
+    <div class="row" style="margin-top:12px"><button id="chpw" class="btn">Change password</button><button id="exp" class="btn">⬇️ Download all my data (Excel)</button><button id="del" class="btn danger">Delete all my data</button></div>
+    <p class="muted small" style="margin-top:10px">Your entries are private to your login. The person who runs this app can technically see stored data in the database dashboard. Use "Delete all my data" to remove yours.</p></div>
+  </details>`;
+
+  $$("[data-go]").forEach((b) => (b.onclick = () => goTab(b.dataset.go)));
+  const collect = () => { const o = {}; FIELDS.forEach((f) => { o[f.k] = $("#f_" + f.k).value.trim(); }); return o; };
+  const validate = () => {
+    let first = null;
+    FIELDS.filter((f) => f.req).forEach((f) => {
+      const wrap = $(`.field[data-k="${f.k}"]`); const bad = !$("#f_" + f.k).value.trim();
+      wrap.classList.toggle("invalid", bad); if (bad && !first) first = wrap;
+    });
+    if (first) { first.scrollIntoView({ behavior: "smooth", block: "center" }); toast("Please fill the highlighted fields.", "err"); return false; }
+    return true;
+  };
+  const saveData = async (data) => {
+    const { error } = await sb.from("profiles").upsert({ user_id: state.user.id, data, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    if (error) throw error;
+    await loadProfile();
+  };
+  $("#saveOnly").onclick = () => busy($("#saveOnly"), "Saving...", async () => { try { await saveData(collect()); toast("Saved.", "ok"); } catch (e) { toast(errMsg(e), "err"); } });
+  $("#saveGen").onclick = () => { if (!validate()) return; busy($("#saveGen"), "Calculating...", async () => {
+    try { await saveData(collect()); await callFn("targets"); await loadProfile(); toast("Your targets are ready.", "ok"); renderProfile(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+    catch (e) { toast(errMsg(e), "err"); }
+  }); };
+  if ($("#upW")) $("#upW").onclick = () => busy($("#upW"), "Updating...", async () => {
+    try { await saveData({ ...d, weight: String(lw.weight_kg) }); await callFn("targets"); await loadProfile(); toast("Targets updated for your new weight.", "ok"); renderProfile(); }
+    catch (e) { toast(errMsg(e), "err"); }
+  });
+  $("#chpw").onclick = async () => {
+    const pw = $("#np").value; if (pw.length < 8) return toast("Use at least 8 characters.", "err");
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) toast(errMsg(error), "err"); else { $("#np").value = ""; toast("Password changed.", "ok"); }
+  };
+  $("#exp").onclick = () => busy($("#exp"), "Preparing...", downloadExcel);
+  $("#del").onclick = async () => {
+    if (prompt("This permanently deletes your profile, plan, log entries and measurements.\nType DELETE to confirm.") !== "DELETE") return;
+    try {
+      for (const tb of ["logs", "measurements", "meal_plans", "profiles"]) { const { error } = await sb.from(tb).delete().eq("user_id", state.user.id); if (error) throw error; }
+      state.plan = null; state.logs = []; state.measures = []; await loadProfile(); state.tab = "profile"; renderShell(); toast("All your data was deleted.", "ok");
+    } catch (e) { toast(errMsg(e), "err"); }
+  };
+}
+
+/* ================= EXCEL EXPORT ================= */
+function buildExport(data) {
+  const { profile, plan, logs, measures } = data;
+  const d = profile?.data || {}, t = profile?.targets || null;
+  const sheets = [];
+  const labelOf = Object.fromEntries(FIELDS.map((f) => [f.k, f.l]));
+  const prof = [["Field", "Value"], ...FIELDS.map((f) => [f.l, d[f.k] ?? ""])];
+  const pat = profile?.pattern || [];
+  prof.push([], ["Weekly eating pattern"], ["Day", "Day type", "Breakfast", "Lunch", "Dinner", "Notes"]);
+  DAYS.forEach((n, i) => { const x = pat[i] || {}, m = x.modes || {}; prof.push([n, x.type || "Flexible", m.Breakfast || "Normal", m.Lunch || "Normal", m.Dinner || "Normal", x.notes || ""]); });
+  const pr = profile?.prefs || {};
+  prof.push([], ["Food preferences"], ["Foods I usually eat", pr.usual || ""], ["Fasting foods", pr.fasting || ""], ["Foods I dislike", pr.dislike || ""], ["Snacks per day", pr.snacks ?? ""], ["Daily budget (INR)", pr.budget ?? ""]);
+  sheets.push({ name: "Profile", rows: prof, widths: [34, 34, 18, 18, 18, 30] });
+
+  if (t) {
+    const tr = [["Target", "Value", "Unit"], ["BMR", t.bmr, "kcal"], ["Maintenance calories", t.tdee, "kcal"], ["Target calories", t.calories, "kcal"], ["Protein", t.protein, "g"], ["Carbs", t.carbs, "g"], ["Fat", t.fat, "g"], ["Fibre", t.fibre, "g"], ["Water", t.water, "litres"], [],
+      ["Micronutrient", "Daily target", "Unit", "Good local sources"], ...(t.micros || []).map((m) => [m.name, m.target, m.unit, m.sources])];
+    sheets.push({ name: "Targets", rows: tr, widths: [26, 14, 10, 60] });
+  }
+
+  const pdays = (plan?.days || []).filter(Boolean);
+  if (pdays.length) {
+    const pr2 = [["Day", "Day type", "Meal", "Mode", "Food", "Portion", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)", "Fibre (g)"]];
+    pdays.forEach((day) => {
+      day.meals.forEach((m) => {
+        if (m.skipped) { pr2.push([day.name, day.type, m.meal, "Skipped", "", "", "", "", "", "", ""]); return; }
+        (m.items || []).forEach((i) => pr2.push([day.name, day.type, m.meal, m.mode, i.name, i.portion, i.kcal, i.protein_g, i.carbs_g, i.fat_g, i.fibre_g]));
+      });
+      pr2.push([day.name, day.type, "DAY TOTAL", "", "", "", day.total.kcal, day.total.p, day.total.c, day.total.f, day.total.fi]);
+      pr2.push([day.name, day.type, "TARGET", "", "", "", day.target.kcal, day.target.protein, day.target.carbs, day.target.fat, day.target.fibre]);
+    });
+    sheets.push({ name: "Meal plan", rows: pr2, widths: [12, 10, 12, 18, 30, 22, 10, 11, 10, 9, 10] });
+  }
+
+  const lr = [["Date", "Weekday", "Workout", "Exercises", "Treadmill", "Walks", "Breakfast", "Lunch", "Dinner", "Snacks", "Status", "Calories eaten", "Protein (g)", "Carbs (g)", "Fat (g)", "Fibre (g)", "Calories burned (est.)", "Target calories", "Target protein (g)", "Vitamins & minerals", "How the day went", "What was missing", "Suggestions", "Body progress note"]];
+  [...logs].sort((a, b) => (a.log_date < b.log_date ? -1 : 1)).forEach((l) => {
+    const a = l.status === "done" && l.analysis && !l.analysis.error ? l.analysis : null;
+    lr.push([l.log_date, weekdayName(l.log_date), l.workout || "", l.exercises || "", l.treadmill || "", l.walks || "", l.breakfast || "", l.lunch || "", l.dinner || "", l.snacks || "", l.status === "done" ? "Analysed" : l.status,
+      a ? a.calories : "", a ? a.protein_g : "", a ? a.carbs_g : "", a ? a.fat_g : "", a ? a.fibre_g : "", a ? a.calories_burned : "", a?.day_target?.kcal ?? "", a?.day_target?.protein ?? "",
+      a ? a.micros_text : "", a ? points(a.target_vs_actual).join("; ") : "", a ? points(a.missing).join("; ") : "", a ? points(a.suggestions).map((s, i) => `${i + 1}. ${s}`).join("  ") : "", a ? a.progress_note || "" : ""]);
+  });
+  sheets.push({ name: "Daily log", rows: lr, widths: [12, 11, 22, 36, 24, 24, 30, 30, 30, 20, 10, 10, 10, 10, 10, 10, 12, 10, 10, 50, 50, 40, 70, 50] });
+
+  const mr = [["Date", "Weight (kg)", "Waist (cm)", "Note"]];
+  [...measures].sort((a, b) => (a.measured_on < b.measured_on ? -1 : 1)).forEach((m) => mr.push([m.measured_on, m.weight_kg ?? "", m.waist_cm ?? "", m.note || ""]));
+  sheets.push({ name: "Measurements", rows: mr, widths: [12, 12, 12, 40] });
+  return sheets;
+}
+async function downloadExcel() {
+  try {
+    if (typeof XLSX === "undefined") throw new Error("The Excel tool did not load. Check your internet connection and refresh the page.");
+    const uid = state.user.id;
+    const [p, pl, lg, ms] = await Promise.all([
+      sb.from("profiles").select("*").eq("user_id", uid).maybeSingle(),
+      sb.from("meal_plans").select("plan").eq("user_id", uid).maybeSingle(),
+      sb.from("logs").select("*").eq("user_id", uid).order("log_date").limit(5000),
+      sb.from("measurements").select("*").eq("user_id", uid).order("measured_on").limit(5000),
+    ]);
+    for (const r of [p, pl, lg, ms]) if (r.error) throw r.error;
+    const sheets = buildExport({ profile: p.data, plan: pl.data?.plan, logs: lg.data || [], measures: ms.data || [] });
+    const wb = XLSX.utils.book_new();
+    sheets.forEach((s) => { const ws = XLSX.utils.aoa_to_sheet(s.rows); ws["!cols"] = s.widths.map((w) => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, s.name); });
+    XLSX.writeFile(wb, `fitness-data-${todayStr()}.xlsx`);
+    toast("Your Excel file was downloaded.", "ok");
+  } catch (e) { toast(errMsg(e), "err"); }
+}
+
+/* ================= MEAL PLAN TAB ================= */
+const optHtml = (list, cur) => list.map((o) => `<option ${o === cur ? "selected" : ""}>${esc(o)}</option>`).join("");
+
+function patRowHtml(i, pat) {
+  const di = dtInfo(pat.type);
+  return `<div class="prow dt-${di.cls}" id="dc${i}">
+    <div class="pd"><input type="checkbox" id="pg${i}" ${state.planSel.has(i) ? "checked" : ""} aria-label="Plan ${DAYS[i]}"><label for="pg${i}">${DAYS[i]}</label></div>
+    <div class="pt pc" data-l="Day type"><select id="pt${i}">${DAY_TYPES.map((t) => `<option value="${t}" ${t === pat.type ? "selected" : ""}>${dtInfo(t).em} ${t}</option>`).join("")}</select></div>
+    <div class="pc" data-l="Breakfast"><select id="pb${i}">${optHtml(MEAL_MODES, pat.modes.Breakfast)}</select></div>
+    <div class="pc" data-l="Lunch"><select id="pl${i}">${optHtml(MEAL_MODES, pat.modes.Lunch)}</select></div>
+    <div class="pc" data-l="Dinner"><select id="pd${i}">${optHtml(MEAL_MODES, pat.modes.Dinner)}</select></div>
+    <div class="pn pc" data-l="Note"><input type="text" id="pn${i}" value="${esc(pat.notes)}" placeholder="optional"></div></div>`;
+}
+
+function mealCardHtml(m) {
+  if (m.skipped) return `<div class="meal skipped"><div class="meal-h"><span class="em">${MEAL_EM(m.meal)}</span><span class="mt">${esc(m.meal)}</span><span class="badge" style="margin-left:auto">Skipped</span></div></div>`;
+  const tt = m.totals;
+  return `<div class="meal"><div class="meal-h"><span class="em">${MEAL_EM(m.meal)}</span>
+    <div><div class="mt">${esc(m.meal)}</div><span class="badge">${esc(m.mode)}</span></div>
+    ${tt ? `<div class="ml">${n0(tt.kcal)} kcal<small>${n0(tt.p)}g protein</small></div>` : ""}</div>
+    ${m.items.length ? m.items.map((i) => `<div class="item"><span>${esc(i.name)}</span><span class="po">${esc(i.portion)}</span></div>`).join("") : `<p class="muted small">${esc(m.note || "No items")}</p>`}
+    ${tt ? `<div class="mm"><span class="chip n-pro"><b>${n0(tt.p)}g</b> protein</span><span class="chip n-carb"><b>${n0(tt.c)}g</b> carbs</span><span class="chip n-fat"><b>${n0(tt.f)}g</b> fat</span><span class="chip n-fib"><b>${n0(tt.fi)}g</b> fibre</span></div>` : ""}
+    ${m.items.length && m.note ? `<p class="muted small" style="margin-top:8px">💡 ${esc(m.note)}</p>` : ""}</div>`;
+}
+
+function dayDetailHtml(d) {
+  if (!d) return `<div class="card empty-s"><div class="big">⏳</div><p class="muted">This day is not planned yet. Select it above and generate.</p></div>`;
+  const di = dtInfo(d.type);
+  const kd = d.total.kcal - d.target.kcal, pd = d.total.p - d.target.protein;
+  const gap = `${kd <= 0 ? n0(-kd) + " kcal under" : n0(kd) + " kcal over"} the target, and protein is ${pd >= 0 ? n0(pd) + " g above" : n0(-pd) + " g short of"} the target.`;
+  return `<div class="card"><div class="row between" style="margin-bottom:12px">
+      <h2 style="margin:0">${esc(d.name)}</h2><span class="badge dt dt-${di.cls}">${di.em} ${esc(d.type)}</span></div>
+    ${macroBars(d.total, d.target)}
+    <div class="callout ${Math.abs(kd) <= d.target.kcal * 0.1 ? "ok" : "warn"}" style="margin-top:14px"><b>Plan vs target</b>This day is ${esc(gap)}</div>
+    ${d.day_note ? `<div class="callout" style="margin-top:10px"><b>Note</b>${esc(d.day_note)}</div>` : ""}</div>
+    ${d.meals.map(mealCardHtml).join("")}
+    ${d.micros_text ? `<div class="card"><h2>🧬 Vitamins & minerals this day</h2>${microBars(d.micros_text)}</div>` : ""}`;
+}
+
+function planOutputHtml(days) {
+  const filled = days.filter(Boolean);
+  if (!filled.length) return `<div class="card empty-s"><div class="big">🍽️</div><h3>No plan yet</h3><p class="muted">Tick the days you want above and press "Generate".</p></div>`;
+  const targets = state.profile?.targets;
+  const max = Math.max(...days.map((d) => (d ? Math.max(d.total.kcal, d.target.kcal) : 0)), 1);
+  const chart = `<div class="card"><h2>📅 Your week</h2><div class="wk">${days.map((d, i) => d
+    ? `<button class="wk-col ${i === state.planDay ? "on" : ""}" data-day="${i}" aria-label="${DAYS[i]}"><div class="wk-bars"><div class="wk-bar" style="height:${d.total.kcal / max * 100}%"></div><div class="wk-tg" style="bottom:${d.target.kcal / max * 100}%"></div></div><span class="wk-val">${n0(d.total.kcal)}</span><span class="wk-day badge dt dt-${dtInfo(d.type).cls}">${DAYS[i].slice(0, 3)}</span></button>`
+    : `<div class="wk-col empty"><div class="wk-bars"></div><span class="wk-val">–</span><span class="wk-day">${DAYS[i].slice(0, 3)}</span></div>`).join("")}</div>
+    <p class="muted small" style="margin-top:8px">Bars show planned calories. The dashed line is each day's target. Tap a day to see its meals.</p></div>`;
+  const pills = `<div class="pills">${DAYS.map((n, i) => `<button data-day="${i}" class="${i === state.planDay ? "on" : ""}" ${days[i] ? "" : "disabled"}>${n.slice(0, 3)}</button>`).join("")}</div>`;
+  let weekly = "";
+  if (filled.length >= 2) {
+    const avg = (k) => Math.round(filled.reduce((a, d) => a + d.total[k], 0) / filled.length);
+    const low = days.map((d) => d && d.total.p < d.target.protein * 0.85);
+    const warn = []; for (let i = 0; i < 6; i++) if (low[i] && low[i + 1]) warn.push(days[i].name + " and " + days[i + 1].name);
+    weekly = `<div class="card"><h2>📊 ${filled.length === 7 ? "Weekly average" : `Average of ${filled.length} planned days`}</h2><div class="stats">
+      <div class="stat tint n-cal"><b>${n0(avg("kcal"))}</b><span>kcal / day</span></div><div class="stat tint n-pro"><b>${avg("p")} g</b><span>protein / day</span></div>
+      <div class="stat tint n-carb"><b>${avg("c")} g</b><span>carbs / day</span></div><div class="stat tint n-fat"><b>${avg("f")} g</b><span>fat / day</span></div></div>
+      ${targets ? `<p class="muted small" style="margin-top:10px">Your goal: ${n0(targets.calories)} kcal and ${targets.protein} g protein per day on average.</p>` : ""}
+      ${warn.length ? `<div class="callout bad" style="margin-top:10px"><b>Low protein two days in a row</b>${esc(warn.join("; "))}. Consider moving some protein foods to these days.</div>` : ""}</div>`;
+  }
+  return chart + weekly + pills + dayDetailHtml(days[state.planDay]);
+}
+function drawPlanOut() {
+  const days = state.plan?.days || Array(7).fill(null);
+  $("#planOut").innerHTML = planOutputHtml(days);
+  $$("[data-day]", $("#planOut")).forEach((b) => (b.onclick = () => { state.planDay = Number(b.dataset.day); drawPlanOut(); }));
+}
+const SELECTORS = [["All days", () => [0, 1, 2, 3, 4, 5, 6]], ["Weekdays", () => [0, 1, 2, 3, 4]], ["Weekend", () => [5, 6]], ["Fasting days", () => patternFromCurrentForm().map((p, i) => (p.type === "Fasting" ? i : -1)).filter((i) => i >= 0)], ["Not planned yet", () => DAYS.map((_, i) => i).filter((i) => !(state.plan?.days || [])[i])], ["None", () => []]];
+function patternFromCurrentForm() { return DAYS.map((_, i) => ({ type: $("#pt" + i)?.value || "Flexible" })); }
+
+function renderPlan() {
+  const pat = patternFromState();
+  const pr = state.profile?.prefs || {};
+  const hasT = !!state.profile?.targets;
+  $("#main").innerHTML = `
+  <div class="hero"><h1>🍽️ Meal plan</h1><p>Tell us how your week looks. We plan meals around it, including fasting days.</p></div>
+  ${hasT ? "" : `<div class="callout warn" style="margin-bottom:14px"><b>One thing first</b>Calculate your targets on the Targets tab, then come back here. <button class="link" data-go="profile">Go to Targets</button></div>`}
+  <details class="card" id="patCard" open>
+    <summary class="acc-sum">🗓️ My week</summary>
+    <p class="muted small" style="margin:8px 0 10px">Set each day's type and meals. Tick the days you want planned. Example of a partial fast: Fasting, Breakfast "Skip", Lunch "Light fasting food", Dinner "Normal".</p>
+    <div class="quick"><span class="muted small">Select:</span>${SELECTORS.map(([l], i) => `<button type="button" class="chip" data-sel="${i}">${l}</button>`).join("")}</div>
+    <div class="pgrid-h"><span>Plan?  Day</span><span>Day type</span><span>Breakfast</span><span>Lunch</span><span>Dinner</span><span>Note</span></div>
+    ${DAYS.map((_, i) => patRowHtml(i, pat[i])).join("")}
+  </details>
+  <details class="card" ${state.plan ? "" : "open"}>
+    <summary class="acc-sum">🥘 My food preferences</summary>
+    <div class="grid" style="margin-top:12px">
+      <div class="field"><label for="pf_usual">Foods I usually eat</label><textarea id="pf_usual" placeholder="chapati, rice, dal, matki usal, eggs, chicken, curd...">${esc(pr.usual || "")}</textarea></div>
+      <div class="field"><label for="pf_fasting">Fasting foods I eat</label><textarea id="pf_fasting" placeholder="sabudana khichdi, bagara, peanuts, curd, fruits">${esc(pr.fasting || "")}</textarea></div>
+      <div class="field"><label for="pf_dislike">Foods I dislike or avoid</label><textarea id="pf_dislike">${esc(pr.dislike || "")}</textarea></div>
+      <div class="field"><label for="pf_snacks">Snacks per day</label><select id="pf_snacks">${optHtml(["0", "1", "2", "3"], String(pr.snacks ?? 0))}</select></div>
+      <div class="field"><label for="pf_budget">Daily food budget (INR)</label><input id="pf_budget" type="number" inputmode="numeric" min="0" placeholder="optional" value="${esc(pr.budget ?? "")}"></div>
+    </div></details>
+  <div class="row" style="margin-bottom:14px"><button id="genPlan" class="btn primary"></button><button id="savePat" class="btn">Save only</button></div>
+  <div id="genProg"></div>
+  <div id="planOut"></div>`;
+
+  $$("[data-go]").forEach((b) => (b.onclick = () => goTab(b.dataset.go)));
+  const refreshBtn = () => { $("#genPlan").innerHTML = `✨ Generate plan for ${state.planSel.size} ${state.planSel.size === 1 ? "day" : "days"}`; $("#genPlan").disabled = state.planSel.size === 0; };
+  const syncChecks = () => DAYS.forEach((_, i) => { $("#pg" + i).checked = state.planSel.has(i); });
+  DAYS.forEach((_, i) => {
+    $("#pt" + i).addEventListener("change", (e) => { $("#dc" + i).className = "prow dt-" + dtInfo(e.target.value).cls; });
+    $("#pg" + i).addEventListener("change", (e) => { e.target.checked ? state.planSel.add(i) : state.planSel.delete(i); refreshBtn(); });
+  });
+  $$("[data-sel]").forEach((b) => (b.onclick = () => { state.planSel = new Set(SELECTORS[Number(b.dataset.sel)][1]()); syncChecks(); refreshBtn(); }));
+  refreshBtn();
+
+  const collect = () => ({
+    pattern: DAYS.map((_, i) => ({ type: $("#pt" + i).value, modes: { Breakfast: $("#pb" + i).value, Lunch: $("#pl" + i).value, Dinner: $("#pd" + i).value }, notes: $("#pn" + i).value.trim() })),
+    prefs: { usual: $("#pf_usual").value.trim(), fasting: $("#pf_fasting").value.trim(), dislike: $("#pf_dislike").value.trim(), snacks: Number($("#pf_snacks").value), budget: $("#pf_budget").value.trim() },
+  });
+  const save = async () => {
+    const c = collect();
+    const { error } = await sb.from("profiles").upsert({ user_id: state.user.id, pattern: c.pattern, prefs: c.prefs, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    if (error) throw error;
+    await loadProfile();
+  };
+  $("#savePat").onclick = () => busy($("#savePat"), "Saving...", async () => { try { await save(); toast("Saved.", "ok"); } catch (e) { toast(errMsg(e), "err"); } });
+
+  const generate = async (indices) => {
+    const btn = $("#genPlan");
+    await busy(btn, "Planning...", async () => {
+      try {
+        await save();
+        if (!state.profile?.targets) { toast("Calculate your targets first.", "err"); goTab("profile"); return; }
+        if (!state.plan?.days) state.plan = { days: Array(7).fill(null) };
+        const failed = []; let stop = false;
+        for (let n = 0; n < indices.length && !stop; n++) {
+          const i = indices[n];
+          $("#genProg").innerHTML = `<div class="card"><b>Planning ${DAYS[i]}</b> <span class="muted">(${n + 1} of ${indices.length})</span><div class="prog"><span style="width:${(n / indices.length) * 100 + 4}%"></span></div><p class="muted small">About 10 seconds per day. Keep this page open.</p></div>`;
+          try { const res = await callFn("plan_day", { day_index: i }); state.plan.days[i] = res.day; state.planDay = i; drawPlanOut(); }
+          catch (e) { failed.push({ i, msg: errMsg(e) }); if (["limit", "setup", "model", "auth"].includes(e.code)) stop = true; }
+        }
+        const doneN = indices.length - failed.length;
+        state.failedDays = failed.map((f) => f.i);
+        if (!failed.length) { $("#genProg").innerHTML = ""; state.planDay = indices[0]; drawPlanOut(); toast(`Plan ready for ${doneN} ${doneN === 1 ? "day" : "days"}.`, "ok"); }
+        else {
+          const names = failed.map((f) => DAYS[f.i]).join(", ");
+          $("#genProg").innerHTML = `<div class="callout bad" style="margin-bottom:14px"><b>${doneN ? `${doneN} of ${indices.length} days planned` : "We couldn't plan these days"}</b>${esc(failed[0].msg)}<br><span class="muted small">Not planned: ${esc(names)}. Your other days are saved.</span>
+            <div class="row" style="margin-top:8px"><button id="retryDays" class="btn sm primary">↻ Retry ${failed.length} ${failed.length === 1 ? "day" : "days"}</button></div></div>`;
+          $("#retryDays").onclick = () => generate(failed.map((f) => f.i));
+          drawPlanOut(); toast(failed[0].msg, "err");
+        }
+      } catch (e) { toast(errMsg(e), "err"); }
+    });
+    refreshBtn();
+  };
+  $("#genPlan").onclick = () => generate([...state.planSel].sort((a, b) => a - b));
+  drawPlanOut();
+}
+
+/* ================= DAILY LOG TAB ================= */
+const LOG_FIELDS = {
+  training: [["workout", "Workout", "input", "Chest + triceps"], ["exercises", "Exercises", "textarea", "Bench press 4x8, incline press 3x10..."], ["treadmill", "Treadmill", "input", "10 min, 5.5 km/h, 4% incline"], ["walks", "Walks", "input", "30 min after lunch and dinner"]],
+  meals: [["breakfast", "🌅 Breakfast", "textarea", "3 boiled eggs + black coffee"], ["lunch", "🍛 Lunch", "textarea", "2 chapati + bhaji + 100 g rice + dal"], ["dinner", "🌙 Dinner", "textarea", "2-egg omelette + rice + dal + curd"], ["snacks", "🍎 Snacks", "textarea", "Banana, 10 almonds"]],
+};
+
+function dayHint(dateStr) {
+  if (!dateStr) return "";
+  const p = patternFromState()[dayIdx(dateStr)]; const di = dtInfo(p.type);
+  if (p.type === "Flexible") return `<span class="hint-pill badge">${weekdayName(dateStr)}</span>`;
+  const mods = ["Breakfast", "Lunch", "Dinner"].filter((m) => p.modes[m] !== "Normal").map((m) => `${m.toLowerCase()}: ${p.modes[m].toLowerCase()}`);
+  return `<span class="hint-pill badge dt dt-${di.cls}">${di.em} ${weekdayName(dateStr)} · ${esc(p.type)}${mods.length ? " (" + esc(mods.join(", ")) + ")" : ""}</span>`;
+}
+
+function monthLogs(ym) { return state.logs.filter((l) => l.log_date.startsWith(ym)); }
+function summarise(logs) {
+  const an = logs.filter((l) => l.status === "done" && l.analysis && !l.analysis.error);
+  const avg = (k) => (an.length ? Math.round(an.reduce((a, l) => a + Number(l.analysis[k] || 0), 0) / an.length) : null);
+  return { days: new Set(logs.map((l) => l.log_date)).size, analysed: an.length, kcal: avg("calories"), protein: avg("protein_g") };
+}
+function weightChange(prefix) {
+  const w = state.measures.filter((m) => m.weight_kg !== null && m.measured_on.startsWith(prefix)).sort((a, b) => (a.measured_on < b.measured_on ? -1 : 1));
+  return w.length >= 2 ? w[w.length - 1].weight_kg - w[0].weight_kg : null;
+}
+const statBox = (cls, v, l) => `<div class="stat tint n-${cls}"><b>${v === null || v === undefined ? "–" : v}</b><span>${l}</span></div>`;
+
+function logFormHtml(l) {
+  const f = ([k, lab, t, ph]) => `<div class="field"><label for="l_${k}">${lab}</label>${t === "textarea" ? `<textarea id="l_${k}" placeholder="${esc(ph)}">${esc(l?.[k] || "")}</textarea>` : `<input id="l_${k}" placeholder="${esc(ph)}" value="${esc(l?.[k] || "")}">`}</div>`;
+  const date = l?.log_date || todayStr();
+  const m = measureOn(date);
+  return `<div class="card" id="logForm"><h2>${l ? "✏️ Edit entry" : "➕ Log a day"}</h2>
+    <div class="field" style="max-width:260px"><label for="l_date">Date</label><input id="l_date" type="date" value="${date}" max="${todayStr()}"></div>
+    <div id="dayHint">${dayHint(date)}</div>
+    <div class="form-sec"><h3>🏋️ Training</h3><div class="grid">${LOG_FIELDS.training.map(f).join("")}</div></div>
+    <div class="form-sec"><h3>🍽️ What you ate</h3><p class="muted small" style="margin-bottom:8px">Add quantities for better results, for example "2 chapati, 100 g rice". Separate items with + or commas.</p><div class="grid">${LOG_FIELDS.meals.map(f).join("")}</div></div>
+    <div class="form-sec"><h3>📏 Body measurements (optional)</h3><div class="grid">
+      <div class="field"><label for="l_weight">Weight</label><div class="unit"><input id="l_weight" type="number" inputmode="decimal" step="0.1" min="0" value="${m?.weight_kg ?? ""}"><span>kg</span></div></div>
+      <div class="field"><label for="l_waist">Waist</label><div class="unit"><input id="l_waist" type="number" inputmode="decimal" step="0.1" min="0" value="${m?.waist_cm ?? ""}"><span>cm</span></div></div></div>
+      <p class="muted small" style="margin-top:6px">If you add these, your analysis also looks at your weight and waist trend.</p></div>
+    <div class="row" style="margin-top:18px"><button id="saveLogA" class="btn primary">✨ Save & analyse</button><button id="saveLog" class="btn">Save only</button><button id="cancelLog" class="btn">Cancel</button></div></div>`;
+}
+
+function analysisPanel(a) {
+  if (!a) return "";
+  if (a.error) return `<div class="callout bad an-sec"><b>We couldn't analyse this day</b>${esc(a.error)}<br><span class="muted small">Your entry is saved. Press Analyse to try again.</span></div>`;
+  const t = a.day_target || {};
+  const actual = { kcal: a.calories, p: a.protein_g, c: a.carbs_g, f: a.fat_g, fi: a.fibre_g };
+  const tgt = { kcal: t.kcal || 0, protein: t.protein || 0, carbs: t.carbs || 0, fat: t.fat || 0, fibre: t.fibre || 0 };
+  const sec = (em, title, inner) => (inner ? `<div class="an-sec"><h4>${em} ${title}</h4>${inner}</div>` : "");
+  return `<div class="an-sec"><h4>📊 Your day vs target${a.day_type ? ` <span class="badge dt dt-${dtInfo(a.day_type).cls}">${esc(a.day_type)} day</span>` : ""}</h4>
+      ${macroBars(actual, tgt)}<p class="muted small" style="margin-top:8px">🔥 About ${n0(a.calories_burned)} kcal burned through exercise (estimate)</p></div>
+    ${sec("📝", "How the day went", bullets(points(a.target_vs_actual)))}
+    ${a.missing ? `<div class="callout warn an-sec"><b>⚠️ What you're missing</b>${bullets(points(a.missing))}</div>` : ""}
+    ${a.progress_note ? `<div class="callout ok an-sec"><b>📏 Body progress</b>${esc(a.progress_note)}</div>` : ""}
+    ${(() => { const s = points(a.suggestions); return s.length ? `<div class="an-sec"><h4>💡 Try this next time</h4><ol class="steps">${s.map((x) => `<li><span>${esc(x)}</span></li>`).join("")}</ol></div>` : ""; })()}
+    ${sec("🧬", "Vitamins & minerals", microBars(a.micros_text))}`;
+}
+
+function entryHtml(l) {
+  const p = patternFromState()[dayIdx(l.log_date)]; const di = dtInfo(p.type);
+  const d = new Date(l.log_date + "T00:00:00");
+  const stBadge = l.status === "done" ? '<span class="badge ok">✓ Analysed</span>' : l.status === "working" ? '<span class="badge work">Analysing…</span>' : l.status === "error" ? '<span class="badge bad">Needs retry</span>' : '<span class="badge">Not analysed</span>';
+  const a = l.status === "done" && l.analysis && !l.analysis.error ? l.analysis : null;
+  const sub = a ? `${n0(a.calories)} kcal · ${n0(a.protein_g)} g protein` : [l.workout, l.breakfast || l.lunch || l.dinner].filter(Boolean).join(" · ");
+  const list = (txt) => { const arr = splitFood(txt); return arr.length ? `<ul class="pts">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : '<p class="muted small">Nothing logged</p>'; };
+  const meal = (em, lab, txt) => (txt ? `<div class="blk"><h4>${em} ${lab}</h4>${list(txt)}</div>` : "");
+  const m = measureOn(l.log_date);
+  const body = m && (m.weight_kg !== null || m.waist_cm !== null) ? `<div class="blk"><h4>📏 Body</h4><div class="chips" style="margin-top:6px">${m.weight_kg !== null ? `<span class="chip">⚖️ ${n1(m.weight_kg)} kg</span>` : ""}${m.waist_cm !== null ? `<span class="chip">📐 ${n1(m.waist_cm)} cm waist</span>` : ""}</div></div>` : "";
+  const training = [l.workout && `<b>${esc(l.workout)}</b>`, l.exercises && bullets(splitFood(l.exercises)), l.treadmill && `<div class="small muted">🏃 Treadmill: ${esc(l.treadmill)}</div>`, l.walks && `<div class="small muted">🚶 Walks: ${esc(l.walks)}</div>`].filter(Boolean).join("");
+  return `<details class="entry" data-id="${l.id}" ${state.openLogs.has(l.id) ? "open" : ""}>
+    <summary><div class="datebox"><b>${d.getDate()}</b><span>${d.toLocaleDateString("en-IN", { month: "short" })}</span></div>
+      <div class="e-main"><div class="t1">${weekdayName(l.log_date)} ${p.type !== "Flexible" ? `<span class="badge dt dt-${di.cls}">${di.em} ${esc(p.type)}</span>` : ""} ${stBadge}</div><div class="t2">${esc(sub)}</div></div></summary>
+    <div class="e-body">
+      <div class="logged">${training ? `<div class="blk"><h4>🏋️ Training</h4>${training}</div>` : ""}${meal("🌅", "Breakfast", l.breakfast)}${meal("🍛", "Lunch", l.lunch)}${meal("🌙", "Dinner", l.dinner)}${meal("🍎", "Snacks", l.snacks)}${body}</div>
+      <div class="row" style="margin-top:14px"><button class="btn sm primary" data-act="analyse" data-id="${l.id}">${l.status === "done" ? "↻ Re-analyse" : "✨ Analyse this day"}</button>
+        <button class="btn sm" data-act="edit" data-id="${l.id}">Edit</button><button class="btn sm danger" data-act="del" data-id="${l.id}">Delete</button></div>
+      <div data-an>${analysisPanel(l.analysis)}</div></div></details>`;
+}
+
+function logHeaderHtml() {
+  const cur = todayStr().slice(0, 7), curY = Number(todayStr().slice(0, 4));
+  const monthly = state.logView === "month";
+  const label = monthly ? monthName(state.logMonth) : String(state.logYear);
+  const canNext = monthly ? state.logMonth < cur : state.logYear < curY;
+  const canPrev = monthly ? state.logYear > state.firstLogYear || state.logMonth.slice(5) !== "01" : state.logYear > state.firstLogYear;
+  return `<div class="row between" style="margin-bottom:14px">
+    <div class="seg" role="tablist"><button data-view="month" class="${monthly ? "on" : ""}">Month</button><button data-view="year" class="${monthly ? "" : "on"}">Year</button></div>
+    <div class="navbar"><button class="iconbtn" id="nvPrev" aria-label="Previous" ${canPrev ? "" : "disabled"}>‹</button><div class="lbl">${label}</div><button class="iconbtn" id="nvNext" aria-label="Next" ${canNext ? "" : "disabled"}>›</button></div></div>`;
+}
+
+function yearTableHtml() {
+  const rows = Array.from({ length: 12 }, (_, i) => { const ym = `${state.logYear}-${String(i + 1).padStart(2, "0")}`; const logs = monthLogs(ym); return { ym, s: summarise(logs), wc: weightChange(ym) }; });
+  const total = summarise(state.logs); const wy = weightChange(String(state.logYear));
+  return `<div class="stats" style="margin-bottom:14px">${statBox("fat", total.days, "days logged")}${statBox("fib", total.analysed, "days analysed")}${statBox("cal", total.kcal === null ? null : n0(total.kcal), "avg kcal eaten")}${statBox("pro", total.protein, "avg protein (g)")}${statBox("wat", wy === null ? null : signedKg(wy) + " kg", "weight change")}</div>
+  <div class="card"><h2>📅 Month by month</h2><div class="tw"><table class="t"><tr><th>Month</th><th>Days logged</th><th></th><th>Avg kcal</th><th>Avg protein</th><th>Weight</th></tr>
+  ${rows.map((r) => { const dim = new Date(Number(r.ym.slice(0, 4)), Number(r.ym.slice(5)), 0).getDate(); return `<tr class="click" data-ym="${r.ym}"><td><b>${monthName(r.ym).split(" ")[0]}</b></td><td>${r.s.days}</td><td style="width:90px"><div class="minibar"><span style="width:${r.s.days / dim * 100}%"></span></div></td><td>${r.s.kcal === null ? "–" : n0(r.s.kcal)}</td><td>${r.s.protein === null ? "–" : r.s.protein + " g"}</td><td>${r.wc === null ? "–" : signedKg(r.wc) + " kg"}</td></tr>`; }).join("")}</table></div>
+  <p class="muted small" style="margin-top:8px">Tap a month to open it.</p></div>`;
+}
+
+function renderLog() {
+  const hasT = !!state.profile?.targets;
+  const showForm = state.formOpen || state.editing;
+  const monthly = state.logView === "month";
+  let body = "";
+  if (!monthly) body = yearTableHtml();
+  else {
+    const s = summarise(monthLogs(state.logMonth)); const wc = weightChange(state.logMonth);
+    body = `<div class="stats" style="margin-bottom:14px">${statBox("fat", s.days, "days logged")}${statBox("cal", s.kcal === null ? null : n0(s.kcal), "avg kcal eaten")}${statBox("pro", s.protein, "avg protein (g)")}${statBox("wat", wc === null ? null : signedKg(wc) + " kg", "weight change")}</div><div id="logList"></div>`;
+  }
+  $("#main").innerHTML = `
+  <div class="hero"><h1>📒 Daily log</h1><p>Log what you did and ate. Tap Analyse to see what you're missing.</p></div>
+  ${hasT ? "" : `<div class="callout warn" style="margin-bottom:14px"><b>One thing first</b>Calculate your targets on the Targets tab so we can analyse your days. <button class="link" data-go="profile">Go to Targets</button></div>`}
+  ${showForm ? logFormHtml(state.editing ? state.logs.find((x) => x.id === state.editing) : null) : `<button id="openForm" class="btn primary" style="width:100%;margin-bottom:14px">➕ Log a day</button>`}
+  ${logHeaderHtml()}${body}`;
+  $$("[data-go]").forEach((b) => (b.onclick = () => goTab(b.dataset.go)));
+
+  $$("[data-view]").forEach((b) => (b.onclick = () => { state.logView = b.dataset.view; renderLog(); }));
+  const move = async (dir) => {
+    try {
+      if (monthly) { const nm = addMonth(state.logMonth, dir); const y = Number(nm.slice(0, 4)); state.logMonth = nm; if (y !== state.logYear) { state.logYear = y; await loadLogs(); } }
+      else { state.logYear += dir; await loadLogs(); state.logMonth = `${state.logYear}-${state.logMonth.slice(5)}`; }
+      renderLog();
+    } catch (e) { toast(errMsg(e), "err"); }
+  };
+  $("#nvPrev").onclick = () => move(-1); $("#nvNext").onclick = () => move(1);
+  $$("tr[data-ym]").forEach((r) => (r.onclick = () => { state.logMonth = r.dataset.ym; state.logView = "month"; renderLog(); }));
+  if (monthly) drawList();
+
+  if (!showForm) { $("#openForm").onclick = () => { state.formOpen = true; renderLog(); $("#logForm").scrollIntoView({ behavior: "smooth" }); }; return; }
+  const grow = (el) => { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; };
+  $$("#logForm textarea").forEach((t) => { grow(t); t.addEventListener("input", () => grow(t)); });
+  $("#l_date").addEventListener("change", (e) => {
+    $("#dayHint").innerHTML = dayHint(e.target.value);
+    const m = measureOn(e.target.value); $("#l_weight").value = m?.weight_kg ?? ""; $("#l_waist").value = m?.waist_cm ?? "";
+  });
+  $("#cancelLog").onclick = () => { state.formOpen = false; state.editing = null; renderLog(); };
+
+  const submit = (analyse, btn) => busy(btn, analyse ? "Saving & analysing..." : "Saving...", async () => {
+    try {
+      const date = $("#l_date").value; if (!date) throw new Error("Pick a date.");
+      const row = { user_id: state.user.id, log_date: date, status: "pending", analysis: null, analysed_at: null };
+      [...LOG_FIELDS.training, ...LOG_FIELDS.meals].forEach(([k]) => (row[k] = $("#l_" + k).value.trim()));
+      if (analyse && ![row.breakfast, row.lunch, row.dinner, row.snacks].some(Boolean)) throw new Error("Add at least one meal to analyse.");
+      const { data, error } = await sb.from("logs").upsert(row, { onConflict: "user_id,log_date" }).select().single();
+      if (error) throw error;
+      const w = $("#l_weight").value.trim(), c = $("#l_waist").value.trim();
+      if (w || c) {
+        const mrow = { user_id: state.user.id, measured_on: date };
+        if (w) mrow.weight_kg = Number(w); if (c) mrow.waist_cm = Number(c);
+        const { error: me } = await sb.from("measurements").upsert(mrow, { onConflict: "user_id,measured_on" }); if (me) throw me;
+        await loadMeasures();
+      }
+      state.formOpen = false; state.editing = null; state.openLogs.add(data.id);
+      state.logYear = Number(date.slice(0, 4)); state.logMonth = date.slice(0, 7); state.logView = "month";
+      await loadLogs(); await loadFirstYear(); renderLog();
+      if (analyse) await runAnalysis(data.id); else toast("Saved. Open the entry and press Analyse.", "ok");
+    } catch (e) { toast(errMsg(e), "err"); }
+  });
+  $("#saveLogA").onclick = () => submit(true, $("#saveLogA"));
+  $("#saveLog").onclick = () => submit(false, $("#saveLog"));
+}
+
+async function runAnalysis(id) {
+  const card = $(`.entry[data-id="${id}"]`);
+  if (card) { card.open = true; $("[data-an]", card).innerHTML = '<div class="an-sec"><p class="muted">✨ Analysing your day. This usually takes 5 to 15 seconds.</p><div class="skel"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div></div>'; card.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  try { await callFn("analyse", { log_id: id }); toast("Analysis ready.", "ok"); }
+  catch (e) { toast(errMsg(e), "err"); }
+  await loadLogs().catch(() => {});
+  if (state.tab === "log") renderLog();
+}
+
+function drawList() {
+  const box = $("#logList"); if (!box) return;
+  const logs = monthLogs(state.logMonth);
+  if (!logs.length) { box.innerHTML = `<div class="card empty-s"><div class="big">📒</div><h3>Nothing logged in ${esc(monthName(state.logMonth))}</h3><p class="muted">Press "Log a day" to add an entry.</p></div>`; return; }
+  box.innerHTML = logs.map(entryHtml).join("");
+  $$(".entry", box).forEach((el) => el.addEventListener("toggle", () => { el.open ? state.openLogs.add(el.dataset.id) : state.openLogs.delete(el.dataset.id); }));
+  $$("button[data-act]", box).forEach((b) => (b.onclick = async () => {
+    const id = b.dataset.id, l = state.logs.find((x) => x.id === id); if (!l) return;
+    if (b.dataset.act === "edit") { state.editing = id; state.formOpen = true; renderLog(); $("#logForm").scrollIntoView({ behavior: "smooth" }); }
+    else if (b.dataset.act === "del") {
+      if (!confirm("Delete the entry for " + l.log_date + "?")) return;
+      const { error } = await sb.from("logs").delete().eq("id", id);
+      if (error) return toast(errMsg(error), "err");
+      state.logs = state.logs.filter((x) => x.id !== id); renderLog(); toast("Deleted.", "ok");
+    } else { b.disabled = true; await runAnalysis(id); }
+  }));
+}
+
+/* ================= PROGRESS TAB ================= */
+function lineChart(pts, o) {
+  if (pts.length < 2) return `<p class="muted small">Add at least two entries to see your trend.</p>`;
+  const W = 640, H = 190, pl = 44, pr = 12, pt = 14, pb = 26;
+  const xs = pts.map((p) => Date.parse(p.d + "T00:00:00Z")); const x0 = xs[0], x1 = xs[xs.length - 1];
+  const vals = pts.map((p) => p.v).concat(o.target ? [o.target] : []);
+  let vmin = Math.min(...vals), vmax = Math.max(...vals); const pad = (vmax - vmin) * 0.12 || 1; vmin -= pad; vmax += pad;
+  const X = (t) => pl + (W - pl - pr) * ((t - x0) / (x1 - x0 || 1)), Y = (v) => pt + (H - pt - pb) * (1 - (v - vmin) / (vmax - vmin));
+  const path = pts.map((p, i) => `${i ? "L" : "M"}${X(xs[i]).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(" ");
+  const area = `${path} L${X(x1).toFixed(1)} ${H - pb} L${X(x0).toFixed(1)} ${H - pb} Z`;
+  const grid = [0, 1, 2, 3].map((i) => { const v = vmin + ((vmax - vmin) * i) / 3; return `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(1)}</text>`; }).join("");
+  const short = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  const dots = pts.length <= 45 ? pts.map((p, i) => `<circle cx="${X(xs[i]).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="3" style="fill:${o.color}"/>`).join("") : "";
+  const last = pts[pts.length - 1];
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)} over time">${grid}
+    <text x="${pl}" y="${H - 6}" text-anchor="start">${short(pts[0].d)}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">${short(last.d)}</text>
+    <path d="${area}" style="fill:${o.color};opacity:.12"/><path d="${path}" fill="none" style="stroke:${o.color}" stroke-width="2.5"/>${dots}
+    ${o.target ? `<line x1="${pl}" x2="${W - pr}" y1="${Y(o.target)}" y2="${Y(o.target)}" style="stroke:var(--ok)" stroke-dasharray="5 4"/><text x="${W - pr}" y="${Y(o.target) - 5}" text-anchor="end" style="fill:var(--ok)">target ${n1(o.target)}</text>` : ""}</svg>`;
+}
+
+function renderProgress() {
+  const d = state.profile?.data || {};
+  const tw = Number(d.target_weight) || 0;
+  const asc = [...state.measures].sort((a, b) => (a.measured_on < b.measured_on ? -1 : 1));
+  const cut = state.progRange === "all" ? "0000-00-00" : (() => { const x = new Date(); x.setDate(x.getDate() - Number(state.progRange)); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); })();
+  const inRange = asc.filter((m) => m.measured_on >= cut);
+  const wPts = inRange.filter((m) => m.weight_kg !== null).map((m) => ({ d: m.measured_on, v: m.weight_kg }));
+  const cPts = inRange.filter((m) => m.waist_cm !== null).map((m) => ({ d: m.measured_on, v: m.waist_cm }));
+  const allW = asc.filter((m) => m.weight_kg !== null), allC = asc.filter((m) => m.waist_cm !== null);
+  const startW = allW.length ? allW[0].weight_kg : Number(d.weight) || null;
+  const curW = allW.length ? allW[allW.length - 1].weight_kg : null;
+  const curC = allC.length ? allC[allC.length - 1].waist_cm : null;
+  const chg = curW !== null && startW !== null ? curW - startW : null;
+  const wkAgo = (() => { const x = new Date(); x.setDate(x.getDate() - 7); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); })();
+  const prev = [...allW].reverse().find((m) => m.measured_on <= wkAgo);
+  const wk = curW !== null && prev ? curW - prev.weight_kg : null;
+  const left = curW !== null && tw ? curW - tw : null;
+  const m0 = measureOn(todayStr());
+  $("#main").innerHTML = `
+  <div class="hero"><h1>📏 Progress</h1><p>Track your weight and waist. Your daily analysis uses these numbers.</p></div>
+  <div class="card"><h2>➕ Add a measurement</h2>
+    <div class="grid">
+      <div class="field"><label for="m_date">Date</label><input id="m_date" type="date" value="${todayStr()}" max="${todayStr()}"></div>
+      <div class="field"><label for="m_w">Weight</label><div class="unit"><input id="m_w" type="number" inputmode="decimal" step="0.1" min="0" value="${m0?.weight_kg ?? ""}"><span>kg</span></div></div>
+      <div class="field"><label for="m_c">Waist</label><div class="unit"><input id="m_c" type="number" inputmode="decimal" step="0.1" min="0" value="${m0?.waist_cm ?? ""}"><span>cm</span></div><small>Measure at the navel, relaxed.</small></div>
+      <div class="field"><label for="m_n">Note (optional)</label><input id="m_n" value="${esc(m0?.note || "")}" placeholder="After morning walk"></div>
+    </div>
+    <div class="row" style="margin-top:14px"><button id="saveM" class="btn primary">Save measurement</button></div>
+    <p class="muted small" style="margin-top:8px">Tip: weigh yourself at the same time each day, such as in the morning before eating.</p></div>
+  ${asc.length ? `<div class="stats" style="margin-bottom:14px">
+    ${statBox("cal", curW === null ? null : n1(curW) + " kg", "current weight")}
+    ${statBox("fib", chg === null ? null : signedKg(chg) + " kg", "since you started")}
+    ${statBox("fat", wk === null ? null : signedKg(wk) + " kg", "last 7 days")}
+    ${statBox("wat", curC === null ? null : n1(curC) + " cm", "waist")}
+    ${statBox("pro", left === null ? null : (left > 0 ? n1(left) + " kg" : "Reached!"), "to target")}</div>
+  <div class="card"><div class="row between" style="margin-bottom:8px"><h2 style="margin:0">⚖️ Weight</h2>
+    <div class="seg">${[["30", "30d"], ["90", "90d"], ["365", "1y"], ["all", "All"]].map(([v, l]) => `<button data-r="${v}" class="${state.progRange === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
+    ${lineChart(wPts, { color: "var(--cal)", target: tw && wPts.length ? tw : null, label: "Weight" })}</div>
+  <div class="card"><h2>📐 Waist</h2>${lineChart(cPts, { color: "var(--fat)", label: "Waist" })}</div>
+  <div class="card"><h2>🗒️ History</h2><div class="tw"><table class="t"><tr><th>Date</th><th>Weight</th><th>Change</th><th>Waist</th><th>Note</th><th></th></tr>
+    ${[...asc].reverse().slice(0, 60).map((m, i, arr) => { const older = arr.slice(i + 1).find((x) => x.weight_kg !== null); const dlt = m.weight_kg !== null && older ? m.weight_kg - older.weight_kg : null;
+      return `<tr><td>${esc(m.measured_on)}</td><td>${m.weight_kg === null ? "–" : n1(m.weight_kg) + " kg"}</td><td>${dlt === null ? "–" : signedKg(dlt)}</td><td>${m.waist_cm === null ? "–" : n1(m.waist_cm) + " cm"}</td><td>${esc(m.note || "")}</td><td><button class="btn sm danger" data-delm="${m.id}">Delete</button></td></tr>`; }).join("")}</table></div>
+    <p class="muted small" style="margin-top:8px">Showing the latest 60. Your Excel download includes everything.</p></div>`
+  : `<div class="card empty-s"><div class="big">📏</div><h3>No measurements yet</h3><p class="muted">Add your first weight above. A few entries per week is enough to see a trend.</p></div>`}`;
+  $("#saveM").onclick = () => busy($("#saveM"), "Saving...", async () => {
+    try {
+      const date = $("#m_date").value, w = $("#m_w").value.trim(), c = $("#m_c").value.trim();
+      if (!date) throw new Error("Pick a date.");
+      if (!w && !c) throw new Error("Enter a weight or a waist measurement.");
+      const row = { user_id: state.user.id, measured_on: date, note: $("#m_n").value.trim() };
+      if (w) row.weight_kg = Number(w); if (c) row.waist_cm = Number(c);
+      const { error } = await sb.from("measurements").upsert(row, { onConflict: "user_id,measured_on" }); if (error) throw error;
+      await loadMeasures(); renderProgress(); toast("Measurement saved.", "ok");
+    } catch (e) { toast(errMsg(e), "err"); }
+  });
+  $("#m_date").addEventListener("change", (e) => { const m = measureOn(e.target.value); $("#m_w").value = m?.weight_kg ?? ""; $("#m_c").value = m?.waist_cm ?? ""; $("#m_n").value = m?.note || ""; });
+  $$("[data-r]").forEach((b) => (b.onclick = () => { state.progRange = b.dataset.r; renderProgress(); }));
+  $$("[data-delm]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Delete this measurement?")) return;
+    const { error } = await sb.from("measurements").delete().eq("id", b.dataset.delm);
+    if (error) return toast(errMsg(error), "err");
+    await loadMeasures(); renderProgress(); toast("Deleted.", "ok");
+  }));
+}
+
+boot();
+</script>
+</body>
+</html>
