@@ -3,3 +3,10 @@
 
 # Ignore config.js inside web directory
 /web/config.js
+
+node_modules/
+supabase/.env.local
+supabase/.env.*.local
+
+# Local frontend configuration
+/frontend/config.js
