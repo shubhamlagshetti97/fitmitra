@@ -1,15 +1,22 @@
-# Ignore GitHub directory
-.github/
-
-# Ignore config.js inside web directory
-/web/config.js
-
-node_modules/
-supabase/.env.local
-supabase/.env.*.local
-
-# Local frontend configuration
+# Secrets & local config
+.env
+.env.*
+supabase/.env
+supabase/.env.*
+supabase/functions/.env
+supabase/functions/.env.*
 /frontend/config.js
 
-/supabase/.temp
-/supabase/.branches
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Dependencies & OS / IDE files
+node_modules/
+.DS_Store
+.vscode/
+.idea/
+
+# Archives & tooling hooks
+*.zip
+.github/
