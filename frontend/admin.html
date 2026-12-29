@@ -46,6 +46,29 @@ code { background:var(--soft); padding:1px 6px; border-radius:6px; font-size:12.
 .toast { background:#1f2937; color:#fff; padding:11px 16px; border-radius:12px; font-size:14px; max-width:560px; } .toast.ok { background:#166534; } .toast.err { background:#991b1b; }
 .spin { width:30px; height:30px; border-radius:50%; border:3px solid var(--accent); border-right-color:transparent; display:inline-block; animation:sp .7s linear infinite; } @keyframes sp { to { transform:rotate(360deg); } }
 .center { display:grid; place-items:center; min-height:50vh; text-align:center; gap:10px; }
+
+/* Recent AI errors: readable desktop grid and stacked mobile cards */
+.errors-list { display:grid; gap:10px; min-width:0; }
+.error-item { display:grid; grid-template-columns:minmax(105px,.75fr) minmax(130px,1fr) minmax(95px,.7fr) minmax(145px,1fr) minmax(260px,2.2fr); gap:12px; align-items:start; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--card); min-width:0; }
+.error-head { color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.045em; text-transform:uppercase; }
+.error-cell { min-width:0; overflow-wrap:anywhere; }
+.error-value { font-size:13px; }
+.error-summary { margin-top:5px; line-height:1.45; overflow-wrap:anywhere; }
+.error-detail { margin-top:8px; }
+.error-detail summary { color:var(--accent); cursor:pointer; font-size:12px; font-weight:650; }
+.error-raw { margin:8px 0 0; padding:10px; max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--soft); color:var(--text); white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; }
+.error-code { margin-left:6px; }
+@media (max-width:760px) {
+  .error-item { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:12px; }
+  .error-field { min-width:0; }
+  .error-field.detail-field { grid-column:1 / -1; padding-top:9px; border-top:1px solid var(--line); }
+  .error-head { display:block; margin-bottom:3px; }
+  .error-value { font-size:13px; }
+}
+@media (max-width:380px) {
+  .error-item { grid-template-columns:minmax(0,1fr); }
+  .error-field.detail-field { grid-column:auto; }
+}
 </style>
 </head>
 <body>
@@ -104,6 +127,28 @@ async function boot() {
   } catch (e) { app.innerHTML = '<div class="center"><div style="font-size:42px">⚠️</div><h2>Something went wrong</h2><p class="muted">' + esc(e.message) + '</p><a class="btn" href="index.html">Back to the app</a></div>'; }
 }
 async function load() { S.data = await callAdmin("overview"); S.loaded = new Date(); render(); }
+
+function errorPresentation(value) {
+  let parsed = value;
+  let raw = "";
+  if (typeof value === "string") {
+    raw = value;
+    try { parsed = JSON.parse(value); } catch { parsed = null; }
+  } else {
+    try { raw = JSON.stringify(value, null, 2); } catch { raw = String(value ?? ""); }
+  }
+
+  const nested = parsed && typeof parsed === "object" ? (parsed.error && typeof parsed.error === "object" ? parsed.error : parsed) : null;
+  const code = nested?.code ?? parsed?.code ?? null;
+  const message = nested?.message ?? parsed?.message ?? (typeof parsed === "string" ? parsed : null);
+  const summary = String(message || (raw ? raw : "No error detail provided."));
+  const cleanSummary = summary.replace(/\s+/g, " ").trim();
+  return {
+    summary: cleanSummary.length > 220 ? cleanSummary.slice(0, 217) + "…" : cleanSummary,
+    code: code == null ? "" : String(code),
+    raw: raw || summary
+  };
+}
 
 function kpis() {
   const { users, series, config } = S.data;
@@ -182,8 +227,21 @@ function render() {
       <div class="row"><input id="nu_email" type="email" placeholder="friend@example.com" style="flex:1;min-width:220px"><input id="nu_pw" placeholder="Temporary password" style="min-width:200px" value="${genPw()}"><button id="nu_gen" class="btn">Generate</button><button id="nu_add" class="btn primary">Create account</button></div>
       <div id="nu_out" class="callout ok hidden" style="margin-top:12px"></div></div>
 
-    <div class="card"><h2>⚠️ Recent AI errors</h2>
-      ${S.data.recent_errors.length ? `<div class="tw"><table><tr><th>When</th><th>User</th><th>Action</th><th>Model</th><th>Detail</th></tr>${S.data.recent_errors.map((e) => `<tr><td>${rel(e.created_at)}</td><td>${esc(e.email)}</td><td>${esc(e.action)}</td><td>${esc(e.model)}</td><td style="white-space:normal;max-width:380px;word-break:break-word">${esc(e.error)}</td></tr>`).join("")}</table></div>` : '<p class="muted">No errors recorded. 🎉</p>'}</div>
+    <div class="card"><div class="row between" style="margin-bottom:12px"><h2 style="margin:0">⚠️ Recent AI errors</h2><span class="badge ${S.data.recent_errors.length ? "warn" : "ok"}">${S.data.recent_errors.length} ${S.data.recent_errors.length === 1 ? "error" : "errors"}</span></div>
+      ${S.data.recent_errors.length ? `<div class="errors-list">
+        ${S.data.recent_errors.map((e) => {
+          const detail = errorPresentation(e.error);
+          return `<article class="error-item">
+            <div class="error-field"><span class="error-head">When</span><div class="error-value">${rel(e.created_at)}</div></div>
+            <div class="error-field"><span class="error-head">User</span><div class="error-value">${esc(e.email || "—")}</div></div>
+            <div class="error-field"><span class="error-head">Action</span><div class="error-value">${esc(e.action || "—")}</div></div>
+            <div class="error-field"><span class="error-head">Model</span><div class="error-value">${esc(e.model || "—")}</div></div>
+            <div class="error-field detail-field"><span class="error-head">Error detail</span><div class="error-value"><span class="badge bad">${detail.code ? "Code " + esc(detail.code) : "API error"}</span><div class="error-summary">${esc(detail.summary)}</div>
+              <details class="error-detail"><summary>View full error details</summary><pre class="error-raw">${esc(detail.raw)}</pre></details>
+            </div></div>
+          </article>`;
+        }).join("")}
+      </div>` : '<p class="muted">No errors recorded. 🎉</p>'}</div>
 
     <div class="card"><h2>🤖 AI settings (read only)</h2>
       <div class="kv"><div><small>Provider</small><b>${esc(cfg.provider)}</b></div><div><small>Model</small><b>${esc(cfg.model)}</b></div><div><small>API key</small><b>${cfg.key_set ? "✅ set" : "❌ missing"}</b></div><div><small>Daily limit per user</small><b>${cfg.daily_limit} AI requests</b></div><div><small>Price used for estimates</small><b>$${cfg.price_in_per_m} in / $${cfg.price_out_per_m} out per 1M tokens</b></div><div><small>Timezone for "today"</small><b>${esc(cfg.timezone)}</b></div></div>

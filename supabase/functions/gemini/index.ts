@@ -118,10 +118,25 @@ async function getProfile(db: any, uid: string) {
 function readProfile(row: any) {
   const d = row.data ?? {};
   const p = {
-    name: d.name ?? "", age: num(d.age), gender: d.gender ?? "", height: num(d.height),
-    weight: num(d.weight), targetWeight: num(d.target_weight), lifestyle: d.lifestyle ?? "",
-    workoutDays: num(d.workout_days), workoutType: d.workout_type ?? "", goal: d.goal ?? "",
-    diet: d.diet ?? "", city: d.city ?? "", avoid: d.avoid ?? "", health: d.health ?? "",
+    name: d.name ?? "",
+    age: num(d.age),
+    gender: d.gender ?? "",
+    height: num(d.height),
+    weight: num(d.weight),
+    targetWeight: num(d.target_weight),
+    lifestyle: d.lifestyle ?? "",
+    workoutDays: num(d.workout_days),
+    workoutType: d.workout_type ?? "",
+    workoutDurationMinutes: clamp(
+      num(d.workout_duration_minutes) || 45,
+      1,
+      600,
+    ),
+    goal: d.goal ?? "",
+    diet: d.diet ?? "",
+    city: d.city ?? "",
+    avoid: d.avoid ?? "",
+    health: d.health ?? "",
   };
   const missing: string[] = [];
   if (!p.age) missing.push("Age");
@@ -236,20 +251,217 @@ async function callLLM(prompt: string, ctx?: Ctx): Promise<any> {
 
 /* ---------------- targets ---------------- */
 
-function computeTargets(p: any) {
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+function workoutClass(category: string): string {
+  const value = String(category || "")
+    .trim()
+    .toLowerCase();
+  if (!value) return "unknown";
+  if (value === "rest day") return "rest";
+  if (
+    value.includes("mixed") ||
+    (value.includes("strength") && value.includes("cardio"))
+  )
+    return "mixed";
+  if (
+    value === "cardio" ||
+    value.includes("running") ||
+    value.includes("cycling")
+  )
+    return "cardio";
+  if (
+    [
+      "chest + triceps",
+      "back + biceps",
+      "shoulders + legs",
+      "full body",
+      "core / abs",
+    ].includes(value)
+  )
+    return "strength";
+  return "other";
+}
+
+function linearWeightSlope(rows: any[]): number | null {
+  const points = rows
+    .filter((r) => r.weight_kg !== null && r.weight_kg !== undefined)
+    .map((r) => ({
+      x: Date.parse(r.measured_on + "T00:00:00Z") / 86400000,
+      y: num(r.weight_kg),
+    }))
+    .sort((a, b) => a.x - b.x);
+  if (points.length < 4 || points[points.length - 1].x - points[0].x < 21)
+    return null;
+  const mx = points.reduce((a, p) => a + p.x, 0) / points.length;
+  const my = points.reduce((a, p) => a + p.y, 0) / points.length;
+  const denom = points.reduce((a, p) => a + (p.x - mx) ** 2, 0);
+  if (!denom) return null;
+  return points.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0) / denom;
+}
+
+function buildActivityAssessment(
+  p: any,
+  logRows: any[],
+  measurementRows: any[],
+): any {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - 27 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const recent = logRows.filter((r) => r.log_date >= cutoff);
+  const sessions = recent.filter((r) => {
+    const category = workoutClass(r.workout);
+    const status = r.workout_status || (r.workout ? "completed" : ""); // legacy free-text entries remain usable
+    return status === "completed" && category !== "rest" && !!r.workout;
+  });
+  const classCounts = sessions.reduce(
+    (counts: any, r) => {
+      const kind = workoutClass(r.workout);
+      counts[kind] = (counts[kind] || 0) + 1;
+      return counts;
+    },
+    { strength: 0, cardio: 0, mixed: 0, other: 0 },
+  );
+  const durations = sessions
+    .map((r) => num(r.workout_duration_minutes))
+    .filter((v) => v > 0);
+  const rpes = sessions
+    .map((r) => num(r.workout_rpe))
+    .filter((v) => v >= 1 && v <= 10);
+  const coverageDays = new Set(recent.map((r) => r.log_date)).size;
+  const actualDaysPerWeek = sessions.length / 4;
+  const plannedDays = clamp(num(p.workoutDays), 0, 7);
+  const historyUsed = coverageDays >= 21;
+  const effectiveWorkoutDays = historyUsed
+    ? plannedDays * 0.5 + actualDaysPerWeek * 0.5
+    : plannedDays;
+
+  const analysed = recent.filter(
+    (r) =>
+      r.status === "done" &&
+      r.analysis &&
+      !r.analysis.error &&
+      num(r.analysis.calories) > 0,
+  );
+  const intakeAverage = analysed.length
+    ? analysed.reduce((sum, r) => sum + num(r.analysis.calories), 0) /
+      analysed.length
+    : null;
+  const trendRows = measurementRows.filter((r) => r.measured_on >= cutoff);
+  const weightSlope = linearWeightSlope(trendRows);
+  const calibrationEligible =
+    analysed.length >= 21 && weightSlope !== null && intakeAverage !== null;
+
+  return {
+    window_days: 28,
+    logged_days: coverageDays,
+    completed_workouts: sessions.length,
+    workout_class_counts: classCounts,
+    actual_workout_days_per_week: Math.round(actualDaysPerWeek * 10) / 10,
+    average_workout_duration_minutes: durations.length
+      ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+      : null,
+    average_rpe: rpes.length
+      ? Math.round((rpes.reduce((a, b) => a + b, 0) / rpes.length) * 10) / 10
+      : null,
+    workout_history_used: historyUsed,
+    effective_workout_days_per_week: Math.round(effectiveWorkoutDays * 10) / 10,
+    analysed_food_logs: analysed.length,
+    average_logged_intake_kcal:
+      intakeAverage === null ? null : Math.round(intakeAverage),
+    weight_trend_kg_per_week:
+      weightSlope === null ? null : Math.round(weightSlope * 7 * 100) / 100,
+    calibration_eligible: calibrationEligible,
+    calibration_applied: false,
+    calibration_status: calibrationEligible ? "eligible" : "insufficient_data",
+    calibration_method:
+      "28-day logged-intake average plus linear weight trend; minimum 21 analysed food logs and 4 weight measurements spanning at least 21 days",
+    data_quality_note:
+      "Food intake values are AI estimates. Trend calibration is indicative and is not a medical or laboratory measurement.",
+  };
+}
+
+function plannedDaysForAssumptions(p: any): number {
+  return clamp(num(p.workoutDays), 0, 7);
+}
+
+function computeTargets(p: any, activity: any) {
   let bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age;
   bmr += p.gender === "Male" ? 5 : p.gender === "Female" ? -161 : -78;
 
   const ls = String(p.lifestyle);
-  const base = ls.startsWith("Sedentary") ? 1.2 : ls.startsWith("Lightly") ? 1.3 : ls.startsWith("Moderately") ? 1.4 : 1.5;
-  const factor = Math.min(base + p.workoutDays * 0.04, 1.9);
-  const tdee = bmr * factor;
+  const base = ls.startsWith("Sedentary")
+    ? 1.2
+    : ls.startsWith("Lightly")
+      ? 1.3
+      : ls.startsWith("Moderately")
+        ? 1.4
+        : 1.5;
+  const workoutDays = clamp(
+    num(activity?.effective_workout_days_per_week ?? p.workoutDays),
+    0,
+    7,
+  );
+  const plannedDuration = num(p.workoutDurationMinutes) || 45;
+  const useActualDuration =
+    !!activity?.workout_history_used &&
+    num(activity?.average_workout_duration_minutes) > 0;
+  const durationUsed = useActualDuration
+    ? num(activity.average_workout_duration_minutes)
+    : plannedDuration;
+  const durationFactor = clamp(durationUsed / 45, 0.5, 1.5);
+  const factor = Math.min(base + workoutDays * 0.04 * durationFactor, 1.9);
+  const formulaTdee = bmr * factor;
+  let tdee = formulaTdee;
+  if (
+    activity?.calibration_eligible &&
+    Number.isFinite(activity.average_logged_intake_kcal) &&
+    Number.isFinite(activity.weight_trend_kg_per_week)
+  ) {
+    const observedTdee =
+      activity.average_logged_intake_kcal -
+      activity.weight_trend_kg_per_week * (7700 / 7);
+    const boundedObserved = clamp(
+      observedTdee,
+      formulaTdee * 0.8,
+      formulaTdee * 1.2,
+    );
+    tdee = formulaTdee * 0.75 + boundedObserved * 0.25;
+    activity.calibration_applied = true;
+    activity.calibration_status = "applied_with_25_percent_blend";
+    activity.formula_tdee_kcal = Math.round(formulaTdee);
+    activity.observed_trend_tdee_kcal = Math.round(boundedObserved);
+  } else {
+    activity.formula_tdee_kcal = Math.round(formulaTdee);
+  }
+  activity.activity_multiplier = Math.round(factor * 1000) / 1000;
+  activity.base_lifestyle_multiplier = base;
+  activity.planned_workout_days_per_week = plannedDaysForAssumptions(p);
+  activity.effective_workout_days_per_week = Math.round(workoutDays * 10) / 10;
+  activity.planned_workout_type = String(p.workoutType || "not specified");
+  activity.planned_workout_duration_minutes = plannedDuration;
+  activity.duration_used_minutes = durationUsed;
+  activity.duration_basis = useActualDuration
+    ? "actual_history"
+    : "planned_assumption";
+  activity.duration_factor = Math.round(durationFactor * 100) / 100;
 
-  let adj = 1, gPerKg = 1.4;
+  let adj = 1,
+    gPerKg = 1.4;
   const goal = String(p.goal);
-  if (goal.startsWith("Fat")) { adj = 0.8; gPerKg = 1.8; }
-  else if (goal.startsWith("Muscle")) { adj = 1.1; gPerKg = 1.8; }
-  else if (goal.startsWith("Body")) { adj = 0.95; gPerKg = 1.8; }
+  if (goal.startsWith("Fat")) {
+    adj = 0.8;
+    gPerKg = 1.8;
+  } else if (goal.startsWith("Muscle")) {
+    adj = 1.1;
+    gPerKg = 1.8;
+  } else if (goal.startsWith("Body")) {
+    adj = 0.95;
+    gPerKg = 1.8;
+  }
 
   // Reference weight for protein: target weight if lower, else adjusted weight when BMI >= 25
   const h = p.height / 100;
@@ -262,18 +474,58 @@ function computeTargets(p: any) {
 
   const floor = p.gender === "Female" ? 1200 : 1500;
   const calories = Math.max(Math.round((tdee * adj) / 10) * 10, floor);
-  const protein = Math.min(Math.round(ref * gPerKg), Math.round((calories * 0.35) / 4));
+  const protein = Math.min(
+    Math.round(ref * gPerKg),
+    Math.round((calories * 0.35) / 4),
+  );
   const fat = Math.round((calories * 0.25) / 9);
   const carbs = Math.max(Math.round((calories - protein * 4 - fat * 9) / 4), 0);
   const fibre = Math.round((calories / 1000) * 14);
-  const water = Math.round(Math.min(Math.max(p.weight * 0.033, 2), 3.5) * 10) / 10;
-  return { bmr: Math.round(bmr), tdee: Math.round(tdee), calories, protein, carbs, fat, fibre, water, ref };
+  const water =
+    Math.round(Math.min(Math.max(p.weight * 0.033, 2), 3.5) * 10) / 10;
+  return {
+    bmr: Math.round(bmr),
+    tdee: Math.round(tdee),
+    calories,
+    protein,
+    carbs,
+    fat,
+    fibre,
+    water,
+    ref,
+  };
 }
 
 async function doTargets(db: any, uid: string, ctx: Ctx) {
   const row = await getProfile(db, uid);
   const p = readProfile(row);
-  const t = computeTargets(p);
+  const since = new Date(Date.now() - 41 * 86400000).toISOString().slice(0, 10);
+  const [logsResult, measuresResult] = await Promise.all([
+    db
+      .from("logs")
+      .select(
+        "log_date,workout,workout_status,workout_duration_minutes,workout_rpe,status,analysis",
+      )
+      .eq("user_id", uid)
+      .gte("log_date", since)
+      .order("log_date", { ascending: true })
+      .limit(500),
+    db
+      .from("measurements")
+      .select("measured_on,weight_kg")
+      .eq("user_id", uid)
+      .gte("measured_on", since)
+      .order("measured_on", { ascending: true })
+      .limit(100),
+  ]);
+  if (logsResult.error) throw new Error(logsResult.error.message);
+  if (measuresResult.error) throw new Error(measuresResult.error.message);
+  const activity = buildActivityAssessment(
+    p,
+    logsResult.data ?? [],
+    measuresResult.data ?? [],
+  );
+  const t = { ...computeTargets(p, activity), activity_assessment: activity };
 
   const prompt = `You are a nutritionist for Indian users. Give daily micronutrient targets for this person using ICMR-NIN / RDA values, adjusted for age, sex, goal and health notes.
 Person: ${JSON.stringify(p)}
@@ -646,7 +898,11 @@ ${measurementsText(measures)}
 
 Day log:
 Date: ${log.log_date}
-Workout: ${log.workout}
+Workout category: ${log.workout}
+Workout completion: ${log.workout_status || (log.workout ? "legacy entry (assume completed)" : "not recorded")}
+Workout summary: ${log.workout_summary || "not recorded"}
+Workout duration: ${log.workout_duration_minutes ?? "not recorded"} minutes
+Workout intensity (RPE 1–10): ${log.workout_rpe ?? "not recorded"}
 Exercises: ${log.exercises}
 Treadmill: ${log.treadmill}
 Breakfast: ${log.breakfast}
@@ -658,12 +914,14 @@ Post-meal walks: ${log.walks}
 Tasks:
 1. Estimate calories, protein, carbs, fat, fibre eaten, using typical Indian portion sizes when quantities are missing.
 2. Estimate key micronutrients eaten, matching the micronutrients in the targets, with amounts and units.
-3. Estimate calories burned from the workout, treadmill (use speed and incline) and walks, for the person's current body weight.
+3. Estimate calories burned from completed exercise only, treadmill (use speed and incline) and walks, for the person's current body weight. If workout completion is "not_completed" or the category is Rest day, do not estimate calories for the planned workout category or exercises. Report exercise calories separately; this is informational and must not be added to the daily calorie target or TDEE because planned activity is already represented in the activity assumptions.
 4. Compare to targets. List what is short or excess, with numbers.
 5. Suggest specific fixes using foods common in ${p.city || "India"} that fit the ${p.diet} diet, each with an exact portion (grams / katori / count) and what gap it closes. Keep within the calorie target and respect the planned meal pattern (do not suggest food in a skipped meal).
-6. ${hasM
-      ? "Write 'progress_note': 1 to 3 short sentences on whether the weight and waist trend fits the goal (a healthy fat-loss pace is roughly 0.25 to 1 percent of body weight per week) and one practical tip. Do not diagnose."
-      : "Set 'progress_note' to an empty string."}
+6. ${
+      hasM
+        ? "Write 'progress_note': 1 to 3 short sentences on whether the weight and waist trend fits the goal (a healthy fat-loss pace is roughly 0.25 to 1 percent of body weight per week) and one practical tip. Do not diagnose."
+        : "Set 'progress_note' to an empty string."
+    }
 Reply ONLY with JSON:
 {"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"fibre_g":0,
 "micros_text":"Iron 8 mg (44%), Calcium 400 mg (40%)...",

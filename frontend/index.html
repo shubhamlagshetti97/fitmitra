@@ -346,7 +346,8 @@ const FIELDS = [
     "Sedentary (desk job, little walking)", "Lightly active (some walking / standing)",
     "Moderately active (on feet much of the day)", "Very active (physical job)"] },
   { k: "workout_days", l: "Workout days per week", t: "select", o: ["0", "1", "2", "3", "4", "5", "6", "7"] },
-  { k: "workout_type", l: "Workout type", t: "text", ph: "Gym, running, yoga..." },
+  { k: "workout_type", l: "Workout type", t: "text", ph: "Gym, running, yoga...", hint: "Used as context for your activity estimate." },
+  { k: "workout_duration_minutes", l: "Typical workout duration", t: "number", u: "minutes", ph: "45", hint: "Optional. If blank, target calculations assume 45 minutes per workout." },
   { k: "goal", l: "Your goal", t: "select", req: 1, o: ["Fat loss", "Muscle gain", "Maintenance", "Body recomposition (lose fat, build muscle)"] },
   { k: "diet", l: "Diet type", t: "select", req: 1, o: ["Vegetarian", "Eggetarian", "Non-vegetarian", "Both veg and non-veg", "Vegan"], hint: '"Both veg and non-veg" fits you if you eat everything and keep some days vegetarian.' },
   { k: "city", l: "City / region", t: "text", ph: "Solapur, Maharashtra", hint: "Used to suggest foods available near you." },
@@ -355,7 +356,7 @@ const FIELDS = [
 ];
 const FORM_SECTIONS = [
   ["🙂 About you", ["name", "age", "gender", "height", "weight", "target_weight"]],
-  ["🏃 Activity", ["lifestyle", "workout_days", "workout_type"]],
+  ["🏃 Activity", ["lifestyle", "workout_days", "workout_type", "workout_duration_minutes"]],
   ["🎯 Goal & food", ["goal", "diet", "city", "avoid", "health"]],
 ];
 
@@ -626,18 +627,26 @@ function donut(parts) {
 }
 
 /* ---- outlook: what to expect if you stay consistent ---- */
-function tdeeAt(p, w) {
+function tdeeAt(p, w, targets) {
   const bmr = 10 * w + 6.25 * Number(p.height) - 5 * Number(p.age) + (p.gender === "Male" ? 5 : p.gender === "Female" ? -161 : -78);
   const ls = String(p.lifestyle || "");
   const base = /^Sedentary/.test(ls) ? 1.2 : /^Lightly/.test(ls) ? 1.3 : /^Moderately/.test(ls) ? 1.4 : 1.5;
-  return bmr * Math.min(base + (Number(p.workout_days) || 0) * 0.04, 1.9);
+  const activity = targets?.activity_assessment || {};
+  const workoutDays = Number(activity.effective_workout_days_per_week ?? p.workout_days) || 0;
+  const plannedMinutes = Math.max(0, Number(p.workout_duration_minutes) || 45);
+  const durationFactor = Number(activity.duration_factor) || Math.min(Math.max(plannedMinutes / 45, 0.5), 1.5);
+  const calculatedTdee = bmr * Math.min(base + workoutDays * 0.04 * durationFactor, 1.9);
+  const storedFormulaTdee = targets?.activity_assessment?.formula_tdee_kcal;
+  const calibrationRatio = targets?.activity_assessment?.calibration_applied && storedFormulaTdee
+    ? Number(targets.tdee) / Number(storedFormulaTdee) : 1;
+  return calculatedTdee * (Number.isFinite(calibrationRatio) ? calibrationRatio : 1);
 }
 // weekly weight path if you eat the target on `adh` share of days and maintenance on the rest
 function simulateWeight(p, t, adh, weeks) {
   const goal = String(p.goal || ""); const w0 = Number(p.weight); const tw = Number(p.target_weight) || 0;
   let w = w0; const out = [w];
   for (let k = 1; k <= weeks; k++) {
-    let d = adh * (t.calories - tdeeAt(p, w)) * 7 / 7700;
+    let d = adh * (t.calories - tdeeAt(p, w, t)) * 7 / 7700;
     if (/^Fat|^Body/.test(goal)) { d = Math.max(d, -0.01 * w); if (tw > 0 && tw < w0) { if (w <= tw) d = 0; else if (w + d < tw) d = tw - w; } }
     else if (/^Muscle/.test(goal)) { d = Math.min(d, 0.35); if (tw > w0) { if (w >= tw) d = 0; else if (w + d > tw) d = tw - w; } }
     w += d; out.push(w);
@@ -738,8 +747,11 @@ function targetsHtml(t, p) {
     <details style="margin-top:14px"><summary class="acc-sum" style="font-size:14px">How were these calculated?</summary>
       <div class="muted small" style="margin-top:8px"><ul class="pts">
         <li>Body burn at rest (BMR): <b>${n0(t.bmr)} kcal</b>. Maintenance with your activity: <b>${n0(t.tdee)} kcal</b>.</li>
-        <li>Calories are adjusted for your goal, with a safety minimum.</li>
+        <li>Activity estimate uses a lifestyle baseline of ${t.activity_assessment?.base_lifestyle_multiplier ?? "–"}, ${t.activity_assessment?.effective_workout_days_per_week ?? esc(p.workout_days || "0")} workout days/week and ${esc(p.workout_duration_minutes || "45")} planned minutes/session${t.activity_assessment?.duration_basis === "actual_history" ? `; recent actual average ${t.activity_assessment.duration_used_minutes} min` : ""}. Planned workout type: ${esc(p.workout_type || "not specified")}.</li>
+        ${t.activity_assessment ? `<li>Recent 28-day history: ${t.activity_assessment.completed_workouts} completed workouts across ${t.activity_assessment.logged_days} logged days. ${t.activity_assessment.workout_history_used ? "Actual history was blended with your planned frequency." : "More logged days are needed before actual workout frequency affects the estimate."}</li>` : ""}
+        <li>Calories are adjusted for your goal, with a safety minimum. Exercise calories from Daily Log analysis are reported separately and are not added again to TDEE.</li>
         <li>Protein uses a ${t.ref} kg reference weight, so heavier people do not get an inflated number.</li>
+        ${t.activity_assessment?.calibration_applied ? `<li>Trend calibration blended the formula estimate (${t.activity_assessment.formula_tdee_kcal} kcal) with the observed trend estimate (${t.activity_assessment.observed_trend_tdee_kcal} kcal). This is indicative because food intake is AI-estimated.</li>` : `<li>Trend calibration is not applied until at least 21 analysed food logs and 4 weight measurements spanning 21 days are available.</li>`}
         <li>These are estimates. Watch your weekly weight trend and adjust.</li></ul></div></details>
     ${t.note ? `<p class="muted small" style="margin-top:10px">${esc(t.note)}</p>` : ""}
   </div>
@@ -795,7 +807,13 @@ function renderProfile() {
       const wrap = $(`.field[data-k="${f.k}"]`); const bad = !$("#f_" + f.k).value.trim();
       wrap.classList.toggle("invalid", bad); if (bad && !first) first = wrap;
     });
-    if (first) { first.scrollIntoView({ behavior: "smooth", block: "center" }); toast("Please fill the highlighted fields.", "err"); return false; }
+    const plannedDuration = $("#f_workout_duration_minutes")?.value.trim() || "";
+    if (plannedDuration && (!Number.isInteger(Number(plannedDuration)) || Number(plannedDuration) < 1 || Number(plannedDuration) > 600)) {
+      const wrap = $('.field[data-k="workout_duration_minutes"]'); wrap.classList.add("invalid");
+      if (!first) first = wrap;
+      toast("Typical workout duration must be a whole number from 1 to 600 minutes.", "err");
+    }
+    if (first) { first.scrollIntoView({ behavior: "smooth", block: "center" }); if (!plannedDuration || !first.matches('.field[data-k="workout_duration_minutes"]')) toast("Please fill the highlighted fields.", "err"); return false; }
     return true;
   };
   const saveData = async (data) => {
@@ -803,7 +821,11 @@ function renderProfile() {
     if (error) throw error;
     await loadProfile();
   };
-  $("#saveOnly").onclick = () => busy($("#saveOnly"), "Saving...", async () => { try { await saveData(collect()); toast("Saved.", "ok"); } catch (e) { toast(errMsg(e), "err"); } });
+  $("#saveOnly").onclick = () => {
+    const duration = $("#f_workout_duration_minutes")?.value.trim() || "";
+    if (duration && (!Number.isInteger(Number(duration)) || Number(duration) < 1 || Number(duration) > 600)) return toast("Typical workout duration must be a whole number from 1 to 600 minutes.", "err");
+    busy($("#saveOnly"), "Saving...", async () => { try { await saveData(collect()); toast("Saved.", "ok"); } catch (e) { toast(errMsg(e), "err"); } });
+  };
   $("#saveGen").onclick = () => { if (!validate()) return; busy($("#saveGen"), "Calculating...", async () => {
     try { await saveData(collect()); await callFn("targets"); await loadProfile(); toast("Your targets are ready.", "ok"); renderProfile(); window.scrollTo({ top: 0, behavior: "smooth" }); }
     catch (e) { toast(errMsg(e), "err"); }
@@ -861,14 +883,14 @@ function buildExport(data) {
     sheets.push({ name: "Meal plan", rows: pr2, widths: [12, 10, 12, 18, 30, 22, 10, 11, 10, 9, 10] });
   }
 
-  const lr = [["Date", "Weekday", "Workout", "Exercises", "Treadmill", "Walks", "Breakfast", "Lunch", "Dinner", "Snacks", "Status", "Calories eaten", "Protein (g)", "Carbs (g)", "Fat (g)", "Fibre (g)", "Calories burned (est.)", "Target calories", "Target protein (g)", "Vitamins & minerals", "How the day went", "What was missing", "Suggestions", "Body progress note"]];
+  const lr = [["Date", "Weekday", "Workout", "Workout completion", "Workout summary", "Workout duration (min)", "Workout intensity (RPE)", "Exercise details", "Treadmill", "Walks", "Breakfast", "Lunch", "Dinner", "Snacks", "Status", "Calories eaten", "Protein (g)", "Carbs (g)", "Fat (g)", "Fibre (g)", "Calories burned (est.)", "Target calories", "Target protein (g)", "Vitamins & minerals", "How the day went", "What was missing", "Suggestions", "Body progress note"]];
   [...logs].sort((a, b) => (a.log_date < b.log_date ? -1 : 1)).forEach((l) => {
     const a = l.status === "done" && l.analysis && !l.analysis.error ? l.analysis : null;
-    lr.push([l.log_date, weekdayName(l.log_date), l.workout || "", l.exercises || "", l.treadmill || "", l.walks || "", l.breakfast || "", l.lunch || "", l.dinner || "", l.snacks || "", l.status === "done" ? "Analysed" : l.status,
+    lr.push([l.log_date, weekdayName(l.log_date), l.workout || "", l.workout_status || "", l.workout_summary || "", l.workout_duration_minutes ?? "", l.workout_rpe ?? "", l.exercises || "", l.treadmill || "", l.walks || "", l.breakfast || "", l.lunch || "", l.dinner || "", l.snacks || "", l.status === "done" ? "Analysed" : l.status,
       a ? a.calories : "", a ? a.protein_g : "", a ? a.carbs_g : "", a ? a.fat_g : "", a ? a.fibre_g : "", a ? a.calories_burned : "", a?.day_target?.kcal ?? "", a?.day_target?.protein ?? "",
       a ? a.micros_text : "", a ? points(a.target_vs_actual).join("; ") : "", a ? points(a.missing).join("; ") : "", a ? points(a.suggestions).map((s, i) => `${i + 1}. ${s}`).join("  ") : "", a ? a.progress_note || "" : ""]);
   });
-  sheets.push({ name: "Daily log", rows: lr, widths: [12, 11, 22, 36, 24, 24, 30, 30, 30, 20, 10, 10, 10, 10, 10, 10, 12, 10, 10, 50, 50, 40, 70, 50] });
+  sheets.push({ name: "Daily log", rows: lr, widths: [12, 11, 22, 18, 20, 18, 16, 36, 24, 24, 30, 30, 30, 20, 10, 10, 10, 10, 10, 10, 12, 10, 10, 50, 50, 40, 70, 50] });
 
   const mr = [["Date", "Weight (kg)", "Waist (cm)", "Note"]];
   [...measures].sort((a, b) => (a.measured_on < b.measured_on ? -1 : 1)).forEach((m) => mr.push([m.measured_on, m.weight_kg ?? "", m.waist_cm ?? "", m.note || ""]));
@@ -1093,7 +1115,7 @@ const WORKOUT_OPTIONS = [
   "Full body", "Core / Abs", "Rest day",
 ];
 const LOG_FIELDS = {
-  training: [["exercises", "Exercises", "textarea", "Bench press 4x8, incline press 3x10..."], ["treadmill", "Treadmill", "input", "10 min, 5.5 km/h, 4% incline"], ["walks", "Walks", "input", "30 min after lunch and dinner"]],
+  training: [["exercises", "Exercise details (optional)", "textarea", "Bench press, incline press, triceps pushdown..."], ["treadmill", "Treadmill", "input", "10 min, 5.5 km/h, 4% incline"], ["walks", "Walks", "input", "30 min after lunch and dinner"]],
   meals: [["breakfast", "🌅 Breakfast", "textarea", "3 boiled eggs + black coffee"], ["lunch", "🍛 Lunch", "textarea", "2 chapati + bhaji + 100 g rice + dal"], ["dinner", "🌙 Dinner", "textarea", "2-egg omelette + rice + dal + curd"], ["snacks", "🍎 Snacks", "textarea", "Banana, 10 almonds"]],
 };
 
@@ -1154,7 +1176,12 @@ function logFormHtml(l) {
   return `<div class="card" id="logForm"><h2>${l ? "✏️ Edit entry" : "➕ Log a day"}</h2>
     <div class="field" style="max-width:260px"><label for="l_date">Date</label><input id="l_date" type="date" value="${date}" max="${todayStr()}"></div>
     <div id="dayHint">${dayHint(date)}</div>
-    <div class="form-sec"><h3>🏋️ Training</h3><div class="grid">${workoutFieldHtml(l?.workout)}${LOG_FIELDS.training.map(f).join("")}</div></div>
+    <div class="form-sec"><h3>🏋️ Training</h3><div class="grid">${workoutFieldHtml(l?.workout)}
+      <div class="field"><label for="l_workout_status">Did you complete this workout?</label><select id="l_workout_status"><option value="">Choose...</option><option value="completed" ${(l?.workout_status || (l?.workout && l?.workout.toLowerCase() !== "rest day" ? "completed" : "")) === "completed" ? "selected" : ""}>Done</option><option value="not_completed" ${l?.workout_status === "not_completed" ? "selected" : ""}>Not completed</option></select></div>
+      <div class="field"><label for="l_workout_summary">Quick summary <span class="muted small">(optional)</span></label><select id="l_workout_summary"><option value="">No summary</option><option value="shortened" ${l?.workout_summary === "shortened" ? "selected" : ""}>Shortened session</option><option value="changed" ${l?.workout_summary === "changed" ? "selected" : ""}>Changed exercises</option><option value="other" ${l?.workout_summary === "other" ? "selected" : ""}>Other</option></select></div>
+      <div class="field"><label for="l_workout_duration">Workout duration <span class="muted small">(optional)</span></label><div class="unit"><input id="l_workout_duration" type="number" inputmode="numeric" min="1" max="600" step="1" value="${l?.workout_duration_minutes ?? ""}" placeholder="45"><span>min</span></div></div>
+      <div class="field"><label for="l_workout_rpe">Workout intensity <span class="muted small">(RPE: 1–10)</span> <button type="button" class="link" id="rpeInfo" aria-label="About workout intensity" title="Rate how difficult the workout felt. 1 = very easy, 5 = moderate, 10 = maximum effort. Example: 7 = challenging, but you could keep going.">ⓘ</button></label><select id="l_workout_rpe"><option value="">Not rated</option>${Array.from({length:10},(_,i)=>i+1).map(v=>`<option value="${v}" ${Number(l?.workout_rpe)===v?"selected":""}>${v}${v===1?" – Very easy":v===5?" – Moderate":v===10?" – Maximum effort":""}</option>`).join("")}</select><small>Rate how difficult the workout felt. Example: 7 means challenging, but you could continue.</small></div>
+      ${LOG_FIELDS.training.map(f).join("")}</div></div>
     <div class="form-sec"><h3>🍽️ What you ate</h3><p class="muted small" style="margin-bottom:8px">Add quantities for better results, for example "2 chapati, 100 g rice". Separate items with + or commas.</p><div class="grid">${LOG_FIELDS.meals.map(f).join("")}</div></div>
     <div class="form-sec"><h3>📏 Body measurements (optional)</h3><div class="grid">
       <div class="field"><label for="l_weight">Weight</label><div class="unit"><input id="l_weight" type="number" inputmode="decimal" step="0.1" min="0" value="${m?.weight_kg ?? ""}"><span>kg</span></div></div>
@@ -1189,7 +1216,10 @@ function entryHtml(l) {
   const meal = (em, lab, txt) => (txt ? `<div class="blk"><h4>${em} ${lab}</h4>${list(txt)}</div>` : "");
   const m = measureOn(l.log_date);
   const body = m && (m.weight_kg !== null || m.waist_cm !== null) ? `<div class="blk"><h4>📏 Body</h4><div class="chips" style="margin-top:6px">${m.weight_kg !== null ? `<span class="chip">⚖️ ${n1(m.weight_kg)} kg</span>` : ""}${m.waist_cm !== null ? `<span class="chip">📐 ${n1(m.waist_cm)} cm waist</span>` : ""}</div></div>` : "";
-  const training = [l.workout && `<b>${esc(l.workout)}</b>`, l.exercises && bullets(splitFood(l.exercises)), l.treadmill && `<div class="small muted">🏃 Treadmill: ${esc(l.treadmill)}</div>`, l.walks && `<div class="small muted">🚶 Walks: ${esc(l.walks)}</div>`].filter(Boolean).join("");
+  const statusLabel = l.workout_status === "completed" ? "Done" : l.workout_status === "not_completed" ? "Not completed" : "";
+  const summaryLabel = ({ shortened: "Shortened session", changed: "Changed exercises", other: "Other" })[l.workout_summary] || "";
+  const workoutMeta = [statusLabel, summaryLabel, l.workout_duration_minutes ? `${l.workout_duration_minutes} min` : "", l.workout_rpe ? `Intensity ${l.workout_rpe}/10` : ""].filter(Boolean).join(" · ");
+  const training = [l.workout && `<b>${esc(l.workout)}</b>`, workoutMeta && `<div class="small muted">${esc(workoutMeta)}</div>`, l.exercises && bullets(splitFood(l.exercises)), l.treadmill && `<div class="small muted">🏃 Treadmill: ${esc(l.treadmill)}</div>`, l.walks && `<div class="small muted">🚶 Walks: ${esc(l.walks)}</div>`].filter(Boolean).join("");
   return `<details class="entry" data-id="${l.id}" ${state.openLogs.has(l.id) ? "open" : ""}>
     <summary><div class="datebox"><b>${d.getDate()}</b><span>${d.toLocaleDateString("en-IN", { month: "short" })}</span></div>
       <div class="e-main"><div class="t1">${weekdayName(l.log_date)} ${p.type !== "Flexible" ? `<span class="badge dt dt-${di.cls}">${di.em} ${esc(p.type)}</span>` : ""} ${stBadge}</div><div class="t2">${esc(sub)}</div></div></summary>
@@ -1272,6 +1302,19 @@ function renderLog() {
       const selectedWorkout = workoutSelect.value;
       row.workout = selectedWorkout === "__custom__" ? $("#l_workout_custom").value.trim() : selectedWorkout.trim();
       if (selectedWorkout === "__custom__" && !row.workout) throw new Error("Enter your custom workout name.");
+      row.workout_status = $("#l_workout_status").value || null;
+      row.workout_summary = $("#l_workout_summary").value || null;
+      const durationValue = $("#l_workout_duration").value.trim();
+      const rpeValue = $("#l_workout_rpe").value;
+      if (durationValue && (!Number.isInteger(Number(durationValue)) || Number(durationValue) < 1 || Number(durationValue) > 600)) throw new Error("Workout duration must be a whole number from 1 to 600 minutes.");
+      if (rpeValue && (!Number.isInteger(Number(rpeValue)) || Number(rpeValue) < 1 || Number(rpeValue) > 10)) throw new Error("Workout intensity must be between 1 and 10.");
+      row.workout_duration_minutes = durationValue ? Number(durationValue) : null;
+      row.workout_rpe = rpeValue ? Number(rpeValue) : null;
+      const isRestDay = row.workout.toLowerCase() === "rest day";
+      if (isRestDay) { row.workout_status = null; row.workout_summary = null; row.workout_duration_minutes = null; row.workout_rpe = null; }
+      else if (row.workout && !row.workout_status) throw new Error("Please select whether the workout was completed.");
+      if (!row.workout && (row.workout_status || row.workout_summary || row.workout_duration_minutes || row.workout_rpe)) throw new Error("Select a workout category before adding workout completion, duration or intensity.");
+      if (row.workout_status === "not_completed") { row.workout_summary = null; row.workout_duration_minutes = null; row.workout_rpe = null; }
       [...LOG_FIELDS.training, ...LOG_FIELDS.meals].forEach(([k]) => (row[k] = $("#l_" + k).value.trim()));
       if (analyse && ![row.breakfast, row.lunch, row.dinner, row.snacks].some(Boolean)) throw new Error("Add at least one meal to analyse.");
       await saveCustomWorkout(row.workout);
@@ -1358,18 +1401,8 @@ function renderProgress() {
   const prev = [...allW].reverse().find((m) => m.measured_on <= wkAgo);
   const wk = curW !== null && prev ? curW - prev.weight_kg : null;
   const left = curW !== null && tw ? curW - tw : null;
-  const m0 = measureOn(todayStr());
   $("#main").innerHTML = `
-  <div class="hero"><h1>📏 Progress</h1><p>Track your weight and waist. Your daily analysis uses these numbers.</p></div>
-  <div class="card"><h2>➕ Add a measurement</h2>
-    <div class="grid">
-      <div class="field"><label for="m_date">Date</label><input id="m_date" type="date" value="${todayStr()}" max="${todayStr()}"></div>
-      <div class="field"><label for="m_w">Weight</label><div class="unit"><input id="m_w" type="number" inputmode="decimal" step="0.1" min="0" value="${m0?.weight_kg ?? ""}"><span>kg</span></div></div>
-      <div class="field"><label for="m_c">Waist</label><div class="unit"><input id="m_c" type="number" inputmode="decimal" step="0.1" min="0" value="${m0?.waist_cm ?? ""}"><span>cm</span></div><small>Measure at the navel, relaxed.</small></div>
-      <div class="field"><label for="m_n">Note (optional)</label><input id="m_n" value="${esc(m0?.note || "")}" placeholder="After morning walk"></div>
-    </div>
-    <div class="row" style="margin-top:14px"><button id="saveM" class="btn primary">Save measurement</button></div>
-    <p class="muted small" style="margin-top:8px">Tip: weigh yourself at the same time each day, such as in the morning before eating.</p></div>
+  <div class="hero"><h1>📏 Progress</h1><p>Your weight and waist trends are based on measurements entered in Daily Log.</p><button class="btn sm primary" id="goLogMeasurements">➕ Add measurement in Daily Log</button></div>
   ${asc.length ? `<div class="stats" style="margin-bottom:14px">
     ${statBox("cal", curW === null ? null : n1(curW) + " kg", "current weight")}
     ${statBox("fib", chg === null ? null : signedKg(chg) + " kg", "since you started")}
@@ -1380,30 +1413,15 @@ function renderProgress() {
     <div class="seg">${[["30", "30d"], ["90", "90d"], ["365", "1y"], ["all", "All"]].map(([v, l]) => `<button data-r="${v}" class="${state.progRange === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
     ${lineChart(wPts, { color: "var(--cal)", target: tw && wPts.length ? tw : null, label: "Weight" })}</div>
   <div class="card"><h2>📐 Waist</h2>${lineChart(cPts, { color: "var(--fat)", label: "Waist" })}</div>
-  <div class="card"><h2>🗒️ History</h2><div class="tw"><table class="t"><tr><th>Date</th><th>Weight</th><th>Change</th><th>Waist</th><th>Note</th><th></th></tr>
+  <div class="card"><h2>🗒️ History</h2><div class="tw"><table class="t"><tr><th>Date</th><th>Weight</th><th>Change</th><th>Waist</th><th>Note</th></tr>
     ${[...asc].reverse().slice(0, 60).map((m, i, arr) => { const older = arr.slice(i + 1).find((x) => x.weight_kg !== null); const dlt = m.weight_kg !== null && older ? m.weight_kg - older.weight_kg : null;
-      return `<tr><td>${esc(m.measured_on)}</td><td>${m.weight_kg === null ? "–" : n1(m.weight_kg) + " kg"}</td><td>${dlt === null ? "–" : signedKg(dlt)}</td><td>${m.waist_cm === null ? "–" : n1(m.waist_cm) + " cm"}</td><td>${esc(m.note || "")}</td><td><button class="btn sm danger" data-delm="${m.id}">Delete</button></td></tr>`; }).join("")}</table></div>
-    <p class="muted small" style="margin-top:8px">Showing the latest 60. Your Excel download includes everything.</p></div>`
-  : `<div class="card empty-s"><div class="big">📏</div><h3>No measurements yet</h3><p class="muted">Add your first weight above. A few entries per week is enough to see a trend.</p></div>`}`;
-  $("#saveM").onclick = () => busy($("#saveM"), "Saving...", async () => {
-    try {
-      const date = $("#m_date").value, w = $("#m_w").value.trim(), c = $("#m_c").value.trim();
-      if (!date) throw new Error("Pick a date.");
-      if (!w && !c) throw new Error("Enter a weight or a waist measurement.");
-      const row = { user_id: state.user.id, measured_on: date, note: $("#m_n").value.trim() };
-      if (w) row.weight_kg = Number(w); if (c) row.waist_cm = Number(c);
-      const { error } = await sb.from("measurements").upsert(row, { onConflict: "user_id,measured_on" }); if (error) throw error;
-      await loadMeasures(); renderProgress(); toast("Measurement saved.", "ok");
-    } catch (e) { toast(errMsg(e), "err"); }
-  });
-  $("#m_date").addEventListener("change", (e) => { const m = measureOn(e.target.value); $("#m_w").value = m?.weight_kg ?? ""; $("#m_c").value = m?.waist_cm ?? ""; $("#m_n").value = m?.note || ""; });
+      return `<tr><td>${esc(m.measured_on)}</td><td>${m.weight_kg === null ? "–" : n1(m.weight_kg) + " kg"}</td><td>${dlt === null ? "–" : signedKg(dlt)}</td><td>${m.waist_cm === null ? "–" : n1(m.waist_cm) + " cm"}</td><td>${esc(m.note || "")}</td></tr>`; }).join("")}</table></div>
+    <p class="muted small" style="margin-top:8px">Showing the latest 60. Your Excel download includes everything. To add or update a measurement, use Daily Log.</p></div>`
+  : `<div class="card empty-s"><div class="big">📏</div><h3>No measurements yet</h3><p class="muted">Add weight or waist in Daily Log. A few entries per week is enough to see a trend.</p><button class="btn sm primary" id="goLogEmpty">Open Daily Log</button></div>`}`;
+  $("#goLogMeasurements")?.addEventListener("click", () => goTab("log"));
+  $("#goLogEmpty")?.addEventListener("click", () => goTab("log"));
   $$("[data-r]").forEach((b) => (b.onclick = () => { state.progRange = b.dataset.r; renderProgress(); }));
-  $$("[data-delm]").forEach((b) => (b.onclick = async () => {
-    if (!confirm("Delete this measurement?")) return;
-    const { error } = await sb.from("measurements").delete().eq("id", b.dataset.delm);
-    if (error) return toast(errMsg(error), "err");
-    await loadMeasures(); renderProgress(); toast("Deleted.", "ok");
-  }));
+
 }
 
 boot();
