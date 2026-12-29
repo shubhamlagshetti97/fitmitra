@@ -65,7 +65,17 @@ function envKey(newVar: string, legacyVar: string): string {
   return Deno.env.get(legacyVar)!;
 }
 
-interface Ctx { admin: any; uid: string; action: string }
+interface Ctx { admin: any; uid: string; action: string; limit: number; quotaChecked?: boolean }
+
+async function ensureQuota(ctx: Ctx) {
+  if (ctx.quotaChecked) return;
+  ctx.quotaChecked = true;
+  const { data: allowed, error } = await ctx.admin.rpc("bump_usage", { p_user: ctx.uid, p_limit: ctx.limit });
+  if (error) throw new Error(error.message);
+  if (allowed === false) {
+    throw new AppError("limit", `You have reached today's limit of ${ctx.limit} AI requests. Please try again tomorrow.`, "daily limit reached", false);
+  }
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -82,19 +92,36 @@ Deno.serve(async (req: Request) => {
     if (userErr || !userData?.user) return json({ error: "Please log in again.", code: "auth" }, 401);
     const uid: string = userData.user.id;
 
-    // Daily limit per user
+    const body = await req.json().catch(() => ({}));
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ error: "Invalid JSON request body.", code: "bad_request" }, 400);
+    }
+    const action = typeof body.action === "string" ? body.action.trim() : "";
+    if (!["targets", "analyse", "plan_day"].includes(action)) {
+      return json({ error: "Unknown action", code: "bad_request" }, 400);
+    }
+
     const admin: any = createClient(url, service);
     const limit = Number(Deno.env.get("DAILY_LIMIT") ?? 80);
-    const { data: allowed } = await admin.rpc("bump_usage", { p_user: uid, p_limit: limit });
-    if (allowed === false) return json({ error: `You have reached today's limit of ${limit} AI requests. Please try again tomorrow.`, code: "limit" });
+    const ctx: Ctx = { admin, uid, action, limit, quotaChecked: false };
 
-    const body = await req.json();
-    const ctx: Ctx = { admin, uid, action: String(body.action) };
-    switch (body.action) {
-      case "targets": return json(await doTargets(db, uid, ctx));
-      case "analyse": return json(await doAnalyse(db, uid, String(body.log_id), ctx));
-      case "plan_day": return json(await doPlanDay(db, uid, Number(body.day_index), ctx));
-      default: return json({ error: "Unknown action" }, 400);
+    switch (action) {
+      case "targets":
+        return json(await doTargets(db, uid, ctx));
+      case "analyse": {
+        const logId = typeof body.log_id === "string" ? body.log_id.trim() : "";
+        if (!logId) return json({ error: "Missing or invalid log_id.", code: "bad_request" }, 400);
+        return json(await doAnalyse(db, uid, logId, ctx));
+      }
+      case "plan_day": {
+        const dayIndex = Number(body.day_index);
+        if (!Number.isInteger(dayIndex) || dayIndex < 0 || dayIndex > 6) {
+          return json({ error: "Bad day index", code: "bad_request" }, 400);
+        }
+        return json(await doPlanDay(db, uid, dayIndex, ctx));
+      }
+      default:
+        return json({ error: "Unknown action", code: "bad_request" }, 400);
     }
   } catch (e: any) {
     if (e instanceof AppError) return json({ error: e.message, code: e.code });
@@ -158,21 +185,25 @@ function readProfile(row: any) {
 
 interface ProviderResult { text: string; inTok: number; outTok: number }
 
-async function post(url: string, headers: Record<string, string>, body: any): Promise<{ status: number; text: string }> {
+const PER_ATTEMPT_TIMEOUT_MS = 25000;
+const TOTAL_RETRY_BUDGET_MS = 50000;
+const MAX_LLM_ATTEMPTS = 3;
+
+async function post(url: string, headers: Record<string, string>, body: any, timeoutMs = PER_ATTEMPT_TIMEOUT_MS): Promise<{ status: number; text: string }> {
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
     return { status: r.status, text: await r.text() };
   } catch (e: any) {
     throw new AppError("network", MSG.network, String(e?.message ?? e), true);
   }
 }
 
-async function callGeminiApi(key: string, model: string, prompt: string): Promise<ProviderResult> {
+async function callGeminiApi(key: string, model: string, prompt: string, timeoutMs: number): Promise<ProviderResult> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const r = await post(url, { "x-goog-api-key": key }, {
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: { temperature: 0.2, responseMimeType: "application/json", maxOutputTokens: 8192 },
-  });
+  }, timeoutMs);
   if (r.status !== 200) throw classify(r.status, r.text);
   let data: any;
   try { data = JSON.parse(r.text); } catch { throw new AppError("reply", MSG.reply, r.text.slice(0, 200), true); }
@@ -182,11 +213,11 @@ async function callGeminiApi(key: string, model: string, prompt: string): Promis
   return { text: parts.map((x: any) => x.text || "").join(""), inTok: num(u.promptTokenCount), outTok: num(u.candidatesTokenCount) + num(u.thoughtsTokenCount) };
 }
 
-async function callOpenAiApi(key: string, model: string, prompt: string): Promise<ProviderResult> {
+async function callOpenAiApi(key: string, model: string, prompt: string, timeoutMs: number): Promise<ProviderResult> {
   const base = (Deno.env.get("LLM_BASE_URL") ?? "https://api.openai.com/v1").replace(/\/+$/, "");
   const body: any = { model, messages: [{ role: "user", content: prompt }] };
   if ((Deno.env.get("LLM_JSON_MODE") ?? "on").toLowerCase() !== "off") body.response_format = { type: "json_object" };
-  const r = await post(`${base}/chat/completions`, { Authorization: `Bearer ${key}` }, body);
+  const r = await post(`${base}/chat/completions`, { Authorization: `Bearer ${key}` }, body, timeoutMs);
   if (r.status !== 200) throw classify(r.status, r.text);
   let data: any;
   try { data = JSON.parse(r.text); } catch { throw new AppError("reply", MSG.reply, r.text.slice(0, 200), true); }
@@ -195,9 +226,9 @@ async function callOpenAiApi(key: string, model: string, prompt: string): Promis
   return { text, inTok: num(data.usage?.prompt_tokens), outTok: num(data.usage?.completion_tokens) };
 }
 
-async function callAnthropicApi(key: string, model: string, prompt: string): Promise<ProviderResult> {
+async function callAnthropicApi(key: string, model: string, prompt: string, timeoutMs: number): Promise<ProviderResult> {
   const r = await post("https://api.anthropic.com/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01" },
-    { model, max_tokens: 8192, messages: [{ role: "user", content: prompt }] });
+    { model, max_tokens: 8192, messages: [{ role: "user", content: prompt }] }, timeoutMs);
   if (r.status !== 200) throw classify(r.status, r.text);
   let data: any;
   try { data = JSON.parse(r.text); } catch { throw new AppError("reply", MSG.reply, r.text.slice(0, 200), true); }
@@ -231,21 +262,34 @@ async function callLLM(prompt: string, ctx?: Ctx): Promise<any> {
     throw last;
   }
   last = new AppError("unknown", MSG.unknown);
-  for (let i = 0; i < 4; i++) {
+  let totalInTok = 0;
+  let totalOutTok = 0;
+  for (let i = 0; i < MAX_LLM_ATTEMPTS; i++) {
+    const remaining = TOTAL_RETRY_BUDGET_MS - (Date.now() - t0);
+    if (remaining <= 2000) {
+      if (last.code === "unknown") last = new AppError("network", MSG.network, "Total retry budget exhausted", false);
+      break;
+    }
+    const timeoutMs = Math.min(PER_ATTEMPT_TIMEOUT_MS, remaining);
+    let r: ProviderResult | null = null;
     try {
-      const r = provider === "openai" ? await callOpenAiApi(key, model, prompt)
-        : provider === "anthropic" ? await callAnthropicApi(key, model, prompt)
-        : await callGeminiApi(key, model, prompt);
+      r = provider === "openai" ? await callOpenAiApi(key, model, prompt, timeoutMs)
+        : provider === "anthropic" ? await callAnthropicApi(key, model, prompt, timeoutMs)
+        : await callGeminiApi(key, model, prompt, timeoutMs);
+      totalInTok += r.inTok;
+      totalOutTok += r.outTok;
       const parsed = parseJson(r.text);
-      await logCall(ctx, { ok: true, model, input_tokens: r.inTok, output_tokens: r.outTok, ms: Date.now() - t0 });
+      await logCall(ctx, { ok: true, model, input_tokens: totalInTok, output_tokens: totalOutTok, ms: Date.now() - t0 });
       return parsed;
     } catch (e: any) {
       last = e instanceof AppError ? e : new AppError("network", MSG.network, String(e?.message ?? e), true);
-      if (!last.retryable || i === 3) break;
-      await sleep(1500 * (i + 1) + Math.random() * 500);
+      if (!last.retryable || i === MAX_LLM_ATTEMPTS - 1) break;
+      const delay = 1500 * (i + 1) + Math.random() * 500;
+      if (delay + 4000 >= TOTAL_RETRY_BUDGET_MS - (Date.now() - t0)) break;
+      await sleep(delay);
     }
   }
-  await logCall(ctx, { ok: false, model, ms: Date.now() - t0, error: `${last.code}: ${last.detail}`.slice(0, 500) });
+  await logCall(ctx, { ok: false, model, input_tokens: totalInTok, output_tokens: totalOutTok, ms: Date.now() - t0, error: `${last.code}: ${last.detail}`.slice(0, 500) });
   throw last;
 }
 
@@ -534,6 +578,7 @@ Include at least: Iron, Calcium, Vitamin B12, Vitamin D, Vitamin C, Vitamin A, F
 For "sources" list 3-4 foods easily available in ${p.city || "India"} that fit a ${p.diet} diet and avoid: ${p.avoid || "none"}.
 Reply ONLY with JSON: {"micros":[{"name":"","target":0,"unit":"","sources":""}],"note":""}`;
 
+  await ensureQuota(ctx);
   const res = await callLLM(prompt, ctx);
   const targets = { ...t, micros: res.micros ?? [], note: res.note ?? "", micros_data_status: "ai_estimated_not_database_verified", generated_at: new Date().toISOString() };
   const { error } = await db.from("profiles")
@@ -739,6 +784,7 @@ async function doPlanDay(db: any, uid: string, dayIndex: number, ctx: Ctx) {
 
   const mealList = buildMealList(day, prefs.snacks);
   const planned = mealList.filter((m) => m.mode !== "Skip");
+  if (planned.length) await ensureQuota(ctx);
   let result: any = planned.length
     ? await callLLM(buildDayPrompt(p, day, planned, target, prefs, microsText(row.targets)), ctx)
     : { meals: [], micros_text: "", day_note: "All meals skipped" };
@@ -855,8 +901,6 @@ async function doAnalyse(db: any, uid: string, logId: string, ctx: Ctx) {
   if (!log) throw new Error("Log entry not found.");
 
   try {
-    await db.from("logs").update({ status: "working" }).eq("id", logId);
-
     const meals = [log.breakfast, log.lunch, log.dinner, log.snacks];
     if (!meals.some((m: string) => String(m ?? "").trim())) throw new Error("Add at least one meal to this entry.");
 
@@ -881,6 +925,9 @@ async function doAnalyse(db: any, uid: string, logId: string, ctx: Ctx) {
     if (!target.kcal || !target.protein || !target.carbs || !target.fat || !target.fibre) {
       throw new Error("Your saved nutrition targets are incomplete. Please recalculate your targets first.");
     }
+
+    await ensureQuota(ctx);
+    await db.from("logs").update({ status: "working" }).eq("id", logId);
 
     // Body measurements up to this date
     const { data: mrows } = await db.from("measurements").select("measured_on,weight_kg,waist_cm")
