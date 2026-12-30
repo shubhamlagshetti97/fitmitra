@@ -34,8 +34,14 @@ th, td { padding:9px 8px; text-align:left; border-bottom:1px solid var(--line); 
 th { font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; cursor:pointer; user-select:none; }
 th.sorted::after { content:" ▾"; } th.sorted.asc::after { content:" ▴"; }
 td.num, th.num { text-align:right; }
-.user b { display:block; max-width:230px; overflow:hidden; text-overflow:ellipsis; }
-.steps span { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; font-size:11px; background:var(--soft); color:var(--muted); margin-right:3px; }
+td.user { white-space:normal; min-width:210px; max-width:280px; vertical-align:top; }
+.user-cell { display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-width:0; }
+.user-email { display:block; font-weight:700; line-height:1.3; max-width:100%; overflow-wrap:anywhere; word-break:break-word; }
+.user-meta { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.role-badge { font-size:11px; padding:1px 8px; }
+.goal-chip { display:inline-block; padding:2px 8px; border-radius:8px; font-size:11.5px; line-height:1.3; background:var(--soft); color:var(--muted); white-space:normal; max-width:220px; overflow-wrap:anywhere; word-break:break-word; }
+.steps { display:inline-flex; align-items:center; gap:3px; }
+.steps span { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; font-size:11px; font-weight:700; background:var(--soft); color:var(--muted); }
 .steps span.on { background:var(--ok); color:#fff; }
 .chart { width:100%; height:auto; display:block; } .chart text { fill:var(--muted); font-size:11px; }
 .legend { display:flex; gap:14px; font-size:12px; color:var(--muted); margin-top:6px; } .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; }
@@ -74,6 +80,10 @@ code { background:var(--soft); padding:1px 6px; border-radius:6px; font-size:12.
   .error-field.detail-field { grid-column:1 / -1; padding-top:9px; border-top:1px solid var(--line); }
   .error-head { display:block; margin-bottom:3px; }
   .error-value { font-size:13px; }
+}
+@media (max-width:480px) {
+  td.user { min-width:185px; max-width:225px; }
+  .goal-chip { max-width:190px; }
 }
 @media (max-width:380px) {
   .error-item { grid-template-columns:minmax(0,1fr); }
@@ -206,7 +216,14 @@ function sortedUsers() {
 }
 
 function userRowsHtml(rows, cfg) {
-  return rows.map((u) => `<tr><td class="user"><b>${esc(u.email)}</b>${u.is_admin ? '<span class="badge acc">admin</span> ' : ""}<span class="steps" title="Targets, meal plan, first log"><span class="${u.has_targets ? "on" : ""}">T</span><span class="${u.has_plan ? "on" : ""}">P</span><span class="${Number(u.logs_count) > 0 ? "on" : ""}">L</span></span>${u.goal ? `<span class="muted small"> ${esc(u.goal)}</span>` : ""}</td>
+  return rows.map((u) => `<tr><td class="user"><div class="user-cell">
+      <div class="user-email" title="${esc(u.email)}">${esc(u.email)}</div>
+      <div class="user-meta">
+        ${u.is_admin ? '<span class="badge acc role-badge">Admin</span>' : '<span class="badge role-badge">User</span>'}
+        <span class="steps" title="Targets set, Meal plan made, First log"><span class="${u.has_targets ? "on" : ""}">T</span><span class="${u.has_plan ? "on" : ""}">P</span><span class="${Number(u.logs_count) > 0 ? "on" : ""}">L</span></span>
+      </div>
+      ${u.goal ? `<span class="goal-chip">${esc(u.goal)}</span>` : ""}
+    </div></td>
     <td>${rel(u.created_at)}</td><td>${rel(lastSeen(u))}</td><td class="num">${n0(u.active_days)}</td><td class="num">${n0(u.logs_count)}</td><td class="num">${n0(u.analysed_count)}</td>
     <td class="num">${n0(u.calls_today)}</td><td class="num">${n0(u.calls_7d)}</td><td class="num">${n0(u.calls_total)}</td>
     <td class="num">${Number(u.errors_total) ? `<span class="badge bad">${n0(u.errors_total)}</span>` : "0"}</td>
