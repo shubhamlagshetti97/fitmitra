@@ -20,3 +20,6 @@ node_modules/
 # Archives & tooling hooks
 *.zip
 .github/
+
+start-local.bat
+stop-local.bat

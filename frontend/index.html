@@ -254,7 +254,10 @@ ol.steps li::before { content:counter(s); flex:none; width:24px; height:24px; bo
 .datebox b { display:block; font-size:20px; line-height:1.1; }
 .datebox span { font-size:11px; color:var(--muted); text-transform:uppercase; }
 .e-main { min-width:0; flex:1; }
-.e-main .t1 { font-weight:700; display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-width:0; max-width:100%; }
+.e-main .t1 { font-weight:700; display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; min-width:0; max-width:100%; }
+.e-main .t1-left { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
+.e-main .t1-status { margin-left:auto; flex:none; }
+@media (max-width:380px) { .e-main .t1-status { margin-left:0; } }
 .e-main .t2 { font-size:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .e-body { padding:0 16px 16px; border-top:1px solid var(--line); }
 .logged { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:12px; margin-top:14px; }
@@ -318,12 +321,16 @@ table.t tr.click:hover { background:var(--soft); }
 .prog-kpi b { display:block; font-size:17px; line-height:1.2; overflow-wrap:anywhere; }
 .prog-kpi span { display:block; font-size:11.5px; color:var(--muted); margin-top:2px; }
 .micro-cov { display:grid; gap:10px; }
-.micro-cov-row { background:var(--soft); border-radius:12px; padding:10px 12px; min-width:0; }
-.micro-cov-top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; font-size:13px; margin-bottom:5px; }
-.micro-cov-top > span { min-width:0; overflow-wrap:anywhere; }
-.micro-cov-meta { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:var(--muted); }
-.micro-cov-bar { height:8px; border-radius:99px; background:var(--line); overflow:hidden; }
-.micro-cov-bar > span { display:block; height:100%; border-radius:99px; }
+.micro-cov-row { background:var(--soft); border:1px solid var(--line); border-radius:12px; padding:11px 12px; min-width:0; }
+.micro-cov-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap; font-size:13.5px; margin-bottom:7px; }
+.micro-cov-name { display:flex; align-items:flex-start; gap:8px; min-width:0; flex:1 1 160px; }
+.micro-cov-em { flex:none; font-size:16px; line-height:1.25; }
+.micro-cov-name small { display:block; font-size:11.5px; color:var(--muted); line-height:1.3; margin-top:1px; overflow-wrap:anywhere; }
+.micro-cov-meta { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:var(--muted); flex:none; }
+.micro-cov-bar { position:relative; height:9px; border-radius:99px; background:var(--line); overflow:visible; }
+.micro-cov-bar > span { display:block; height:100%; border-radius:99px; transition:width .35s ease; }
+.micro-cov-bar > i { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--text); opacity:.4; border-radius:1px; pointer-events:none; }
+.micro-cov-note { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:11.5px; color:var(--muted); margin-top:5px; }
 @media (max-width:480px) {
   .prog-seg { width:100%; }
   .prog-seg button { flex:1 1 auto; padding:6px 8px; font-size:12px; text-align:center; }
@@ -426,7 +433,7 @@ const state = {
   tab: "profile", planDay: 0, planSel: new Set([0, 1, 2, 3, 4, 5, 6]), failedDays: [],
   openLogs: new Set(), formOpen: false, editing: null, firstLoad: true,
   logView: "month", logYear: 0, logMonth: "", firstLogYear: 0,
-  progRange: "90", progFrom: "", progTo: "", progMetric: "calories",
+  progRange: "90", progFrom: "", progTo: "", progMicroFilter: "all",
   progLogs: [], progLogsKey: "", progLoading: false, progError: "",
 };
 
@@ -463,10 +470,13 @@ function toast(msg, kind = "info") {
 }
 
 async function busy(btn, label, fn) {
+  if (!btn) return fn();
   const old = btn.innerHTML;
   btn.disabled = true;
   if (label) btn.innerHTML = '<span class="spin"></span> ' + esc(label);
-  try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = old; }
+  try { return await fn(); } finally {
+    if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = old; }
+  }
 }
 
 // Turn run-together text into a clean list of points
@@ -873,11 +883,11 @@ function renderProfile() {
     busy($("#saveOnly"), "Saving...", async () => { try { await saveData(collect()); toast("Saved.", "ok"); } catch (e) { toast(errMsg(e), "err"); } });
   };
   $("#saveGen").onclick = () => { if (!validate()) return; busy($("#saveGen"), "Calculating...", async () => {
-    try { await saveData(collect()); await callFn("targets"); await loadProfile(); toast("Your targets are ready.", "ok"); renderProfile(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+    try { await saveData(collect()); await callFn("targets"); await loadProfile(); toast("Your targets are ready.", "ok"); if (state.tab === "profile") { renderProfile(); window.scrollTo({ top: 0, behavior: "smooth" }); } }
     catch (e) { toast(errMsg(e), "err"); }
   }); };
   if ($("#upW")) $("#upW").onclick = () => busy($("#upW"), "Updating...", async () => {
-    try { await saveData({ ...d, weight: String(lw.weight_kg) }); await callFn("targets"); await loadProfile(); toast("Targets updated for your new weight.", "ok"); renderProfile(); }
+    try { await saveData({ ...d, weight: String(lw.weight_kg) }); await callFn("targets"); await loadProfile(); toast("Targets updated for your new weight.", "ok"); if (state.tab === "profile") renderProfile(); }
     catch (e) { toast(errMsg(e), "err"); }
   });
   $("#chpw").onclick = () => {
@@ -885,7 +895,7 @@ function renderProfile() {
     busy($("#chpw"), "Updating...", async () => {
       try {
         const { error } = await sb.auth.updateUser({ password: pw });
-        if (error) toast(errMsg(error), "err"); else { $("#np").value = ""; toast("Password changed.", "ok"); }
+        if (error) toast(errMsg(error), "err"); else { if ($("#np")) $("#np").value = ""; toast("Password changed.", "ok"); }
       } catch (e) { toast(errMsg(e), "err"); }
     });
   };
@@ -895,7 +905,7 @@ function renderProfile() {
     busy($("#del"), "Deleting...", async () => {
       try {
         for (const tb of ["logs", "measurements", "meal_plans", "profiles"]) { const { error } = await sb.from(tb).delete().eq("user_id", state.user.id); if (error) throw error; }
-        state.plan = null; state.logs = []; state.measures = []; await loadProfile(); state.tab = "profile"; renderShell(); toast("All your data was deleted.", "ok");
+        state.plan = null; state.logs = []; state.measures = []; state.progLogs = []; state.progLogsKey = ""; await loadProfile(); state.tab = "profile"; renderShell(); toast("All your data was deleted.", "ok");
       } catch (e) { toast(errMsg(e), "err"); }
     });
   };
@@ -1073,9 +1083,11 @@ function planOutputHtml(days) {
   return chart + weekly + pills + dayDetailHtml(days[state.planDay]);
 }
 function drawPlanOut() {
+  const box = $("#planOut");
+  if (!box) return;
   const days = state.plan?.days || Array(7).fill(null);
-  $("#planOut").innerHTML = planOutputHtml(days);
-  $$("[data-day]", $("#planOut")).forEach((b) => (b.onclick = () => { state.planDay = Number(b.dataset.day); drawPlanOut(); }));
+  box.innerHTML = planOutputHtml(days);
+  $$("[data-day]", box).forEach((b) => (b.onclick = () => { state.planDay = Number(b.dataset.day); drawPlanOut(); }));
 }
 const SELECTORS = [["All days", () => [0, 1, 2, 3, 4, 5, 6]], ["Weekdays", () => [0, 1, 2, 3, 4]], ["Weekend", () => [5, 6]], ["Fasting days", () => patternFromCurrentForm().map((p, i) => (p.type === "Fasting" ? i : -1)).filter((i) => i >= 0)], ["Not planned yet", () => DAYS.map((_, i) => i).filter((i) => !(state.plan?.days || [])[i])], ["None", () => []]];
 function patternFromCurrentForm() { return DAYS.map((_, i) => ({ type: $("#pt" + i)?.value || "Flexible" })); }
@@ -1108,7 +1120,7 @@ function renderPlan() {
   <div id="planOut"></div>`;
 
   $$("[data-go]").forEach((b) => (b.onclick = () => goTab(b.dataset.go)));
-  const refreshBtn = () => { $("#genPlan").innerHTML = `✨ Generate plan for ${state.planSel.size} ${state.planSel.size === 1 ? "day" : "days"}`; $("#genPlan").disabled = state.planSel.size === 0; };
+  const refreshBtn = () => { const b = $("#genPlan"); if (!b) return; b.innerHTML = `✨ Generate plan for ${state.planSel.size} ${state.planSel.size === 1 ? "day" : "days"}`; b.disabled = state.planSel.size === 0; };
   const syncChecks = () => DAYS.forEach((_, i) => { $("#pg" + i).checked = state.planSel.has(i); });
   DAYS.forEach((_, i) => {
     $("#pt" + i).addEventListener("change", (e) => { $("#dc" + i).className = "prow dt-" + dtInfo(e.target.value).cls; });
@@ -1139,19 +1151,22 @@ function renderPlan() {
         const failed = []; let stop = false;
         for (let n = 0; n < indices.length && !stop; n++) {
           const i = indices[n];
-          $("#genProg").innerHTML = `<div class="card"><b>Planning ${DAYS[i]}</b> <span class="muted">(${n + 1} of ${indices.length})</span><div class="prog"><span style="width:${(n / indices.length) * 100 + 4}%"></span></div><p class="muted small">About 10 seconds per day. Keep this page open.</p></div>`;
-          try { const res = await callFn("plan_day", { day_index: i }); state.plan.days[i] = res.day; state.planDay = i; drawPlanOut(); }
+          if ($("#genProg")) $("#genProg").innerHTML = `<div class="card"><b>Planning ${DAYS[i]}</b> <span class="muted">(${n + 1} of ${indices.length})</span><div class="prog"><span style="width:${(n / indices.length) * 100 + 4}%"></span></div><p class="muted small">About 10 seconds per day. Keep this page open.</p></div>`;
+          try { const res = await callFn("plan_day", { day_index: i }); state.plan.days[i] = res.day; state.planDay = i; if (state.tab === "plan") drawPlanOut(); }
           catch (e) { failed.push({ i, msg: errMsg(e) }); if (["limit", "setup", "model", "auth"].includes(e.code)) stop = true; }
         }
         const doneN = indices.length - failed.length;
         state.failedDays = failed.map((f) => f.i);
-        if (!failed.length) { $("#genProg").innerHTML = ""; state.planDay = indices[0]; drawPlanOut(); toast(`Plan ready for ${doneN} ${doneN === 1 ? "day" : "days"}.`, "ok"); }
+        if (!failed.length) { if ($("#genProg")) $("#genProg").innerHTML = ""; state.planDay = indices[0]; if (state.tab === "plan") drawPlanOut(); toast(`Plan ready for ${doneN} ${doneN === 1 ? "day" : "days"}.`, "ok"); }
         else {
           const names = failed.map((f) => DAYS[f.i]).join(", ");
-          $("#genProg").innerHTML = `<div class="callout bad" style="margin-bottom:14px"><b>${doneN ? `${doneN} of ${indices.length} days planned` : "We couldn't plan these days"}</b>${esc(failed[0].msg)}<br><span class="muted small">Not planned: ${esc(names)}. Your other days are saved.</span>
-            <div class="row" style="margin-top:8px"><button id="retryDays" class="btn sm primary">↻ Retry ${failed.length} ${failed.length === 1 ? "day" : "days"}</button></div></div>`;
-          $("#retryDays").onclick = () => generate(failed.map((f) => f.i));
-          drawPlanOut(); toast(failed[0].msg, "err");
+          if (state.tab === "plan" && $("#genProg")) {
+            $("#genProg").innerHTML = `<div class="callout bad" style="margin-bottom:14px"><b>${doneN ? `${doneN} of ${indices.length} days planned` : "We couldn't plan these days"}</b>${esc(failed[0].msg)}<br><span class="muted small">Not planned: ${esc(names)}. Your other days are saved.</span>
+              <div class="row" style="margin-top:8px"><button id="retryDays" class="btn sm primary">↻ Retry ${failed.length} ${failed.length === 1 ? "day" : "days"}</button></div></div>`;
+            $("#retryDays").onclick = () => generate(failed.map((f) => f.i));
+            drawPlanOut();
+          }
+          toast(failed[0].msg, "err");
         }
       } catch (e) { toast(errMsg(e), "err"); }
     });
@@ -1274,7 +1289,7 @@ function entryHtml(l) {
   const training = [l.workout && `<b>${esc(l.workout)}</b>`, workoutMeta && `<div class="small muted">${esc(workoutMeta)}</div>`, l.exercises && bullets(splitFood(l.exercises)), l.treadmill && `<div class="small muted">🏃 Treadmill: ${esc(l.treadmill)}</div>`, l.walks && `<div class="small muted">🚶 Walks: ${esc(l.walks)}</div>`].filter(Boolean).join("");
   return `<details class="entry" data-id="${l.id}" ${state.openLogs.has(l.id) ? "open" : ""}>
     <summary><div class="datebox"><b>${d.getDate()}</b><span>${d.toLocaleDateString("en-IN", { month: "short" })}</span></div>
-      <div class="e-main"><div class="t1">${weekdayName(l.log_date)} ${p.type !== "Flexible" ? `<span class="badge dt dt-${di.cls}">${di.em} ${esc(p.type)}</span>` : ""} ${stBadge}</div><div class="t2">${esc(sub)}</div></div></summary>
+      <div class="e-main"><div class="t1"><span class="t1-left"><span>${weekdayName(l.log_date)}</span>${p.type !== "Flexible" ? `<span class="badge dt dt-${di.cls}">${di.em} ${esc(p.type)}</span>` : ""}</span><span class="t1-status">${stBadge}</span></div><div class="t2">${esc(sub)}</div></div></summary>
     <div class="e-body">
       <div class="logged">${training ? `<div class="blk"><h4>🏋️ Training</h4>${training}</div>` : ""}${meal("🌅", "Breakfast", l.breakfast)}${meal("🍛", "Lunch", l.lunch)}${meal("🌙", "Dinner", l.dinner)}${meal("🍎", "Snacks", l.snacks)}${body}</div>
       <div class="row" style="margin-top:14px"><button class="btn sm primary" data-act="analyse" data-id="${l.id}">${l.status === "done" ? "↻ Re-analyse" : "✨ Analyse this day"}</button>
@@ -1324,14 +1339,14 @@ function renderLog() {
     try {
       if (monthly) { const nm = addMonth(state.logMonth, dir); const y = Number(nm.slice(0, 4)); state.logMonth = nm; if (y !== state.logYear) { state.logYear = y; await loadLogs(); } }
       else { state.logYear += dir; await loadLogs(); state.logMonth = `${state.logYear}-${state.logMonth.slice(5)}`; }
-      renderLog();
+      if (state.tab === "log") renderLog();
     } catch (e) { toast(errMsg(e), "err"); }
   };
   $("#nvPrev").onclick = () => move(-1); $("#nvNext").onclick = () => move(1);
   $$("tr[data-ym]").forEach((r) => (r.onclick = () => { state.logMonth = r.dataset.ym; state.logView = "month"; renderLog(); }));
   if (monthly) drawList();
 
-  if (!showForm) { $("#openForm").onclick = () => { state.formOpen = true; renderLog(); $("#logForm").scrollIntoView({ behavior: "smooth" }); }; return; }
+  if (!showForm) { $("#openForm").onclick = () => { state.formOpen = true; renderLog(); $("#logForm")?.scrollIntoView({ behavior: "smooth" }); }; return; }
   const grow = (el) => { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; };
   $$("#logForm textarea").forEach((t) => { grow(t); t.addEventListener("input", () => grow(t)); });
   const workoutSelect = $("#l_workout");
@@ -1381,7 +1396,9 @@ function renderLog() {
       }
       state.formOpen = false; state.editing = null; state.openLogs.add(data.id);
       state.logYear = Number(date.slice(0, 4)); state.logMonth = date.slice(0, 7); state.logView = "month";
-      await loadLogs(); await loadFirstYear(); renderLog();
+      state.progLogsKey = "";
+      await loadLogs(); await loadFirstYear();
+      if (state.tab === "log") renderLog();
       if (analyse) await runAnalysis(data.id); else toast("Saved. Open the entry and press Analyse.", "ok");
     } catch (e) { toast(errMsg(e), "err"); }
   });
@@ -1390,12 +1407,23 @@ function renderLog() {
 }
 
 async function runAnalysis(id) {
-  const card = $(`.entry[data-id="${id}"]`);
-  if (card) { card.open = true; $("[data-an]", card).innerHTML = '<div class="an-sec"><p class="muted">✨ Analysing your day. This usually takes 5 to 15 seconds.</p><div class="skel"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div></div>'; card.scrollIntoView({ behavior: "smooth", block: "start" }); }
-  try { await callFn("analyse", { log_id: id }); toast("Analysis ready.", "ok"); }
-  catch (e) { toast(errMsg(e), "err"); }
+  if (state.tab === "log") {
+    const card = $(`.entry[data-id="${id}"]`);
+    const anBox = card ? $("[data-an]", card) : null;
+    if (card && anBox) {
+      card.open = true;
+      anBox.innerHTML = '<div class="an-sec"><p class="muted">✨ Analysing your day. This usually takes 5 to 15 seconds.</p><div class="skel"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div></div>';
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+  try {
+    await callFn("analyse", { log_id: id });
+    state.progLogsKey = "";
+    toast("Analysis ready.", "ok");
+  } catch (e) { toast(errMsg(e), "err"); }
   await loadLogs().catch(() => {});
   if (state.tab === "log") renderLog();
+  else if (state.tab === "progress") renderProgress();
 }
 
 function drawList() {
@@ -1406,12 +1434,15 @@ function drawList() {
   $$(".entry", box).forEach((el) => el.addEventListener("toggle", () => { el.open ? state.openLogs.add(el.dataset.id) : state.openLogs.delete(el.dataset.id); }));
   $$("button[data-act]", box).forEach((b) => (b.onclick = async () => {
     const id = b.dataset.id, l = state.logs.find((x) => x.id === id); if (!l) return;
-    if (b.dataset.act === "edit") { state.editing = id; state.formOpen = true; renderLog(); $("#logForm").scrollIntoView({ behavior: "smooth" }); }
+    if (b.dataset.act === "edit") { state.editing = id; state.formOpen = true; renderLog(); $("#logForm")?.scrollIntoView({ behavior: "smooth" }); }
     else if (b.dataset.act === "del") {
       if (!confirm("Delete the entry for " + l.log_date + "?")) return;
       const { error } = await sb.from("logs").delete().eq("id", id);
       if (error) return toast(errMsg(error), "err");
-      state.logs = state.logs.filter((x) => x.id !== id); renderLog(); toast("Deleted.", "ok");
+      state.logs = state.logs.filter((x) => x.id !== id);
+      state.progLogsKey = "";
+      if (state.tab === "log") renderLog();
+      toast("Deleted.", "ok");
     } else { b.disabled = true; await runAnalysis(id); }
   }));
 }
@@ -1439,14 +1470,6 @@ function lineChart(pts, o) {
 const PROG_RANGES = [
   ["7", "1W"], ["30", "1M"], ["90", "3M"], ["180", "6M"], ["365", "1Y"], ["custom", "Custom"],
 ];
-const PROG_METRICS = [
-  { k: "calories", l: "Calories", ak: "calories", tk: "kcal", ptk: "calories", u: "kcal", c: "var(--cal)", mode: "range5" },
-  { k: "protein", l: "Protein", ak: "protein_g", tk: "protein", ptk: "protein", u: "g", c: "var(--pro)", mode: "min90" },
-  { k: "carbs", l: "Carbs", ak: "carbs_g", tk: "carbs", ptk: "carbs", u: "g", c: "var(--carb)", mode: "range10" },
-  { k: "fat", l: "Fat", ak: "fat_g", tk: "fat", ptk: "fat", u: "g", c: "var(--fat)", mode: "range10" },
-  { k: "fibre", l: "Fibre", ak: "fibre_g", tk: "fibre", ptk: "fibre", u: "g", c: "var(--fib)", mode: "min90" },
-];
-
 function shiftDateStr(daysAgo) {
   const x = new Date();
   x.setDate(x.getDate() - daysAgo);
@@ -1497,72 +1520,15 @@ async function loadProgressLogs(fromDate, toDate, key) {
   }
 }
 
-function isMetricOnTarget(val, tgt, mode) {
-  if (!tgt || tgt <= 0) return false;
-  const r = val / tgt;
-  if (mode === "range5") return r >= 0.95 && r <= 1.05;
-  if (mode === "min90") return r >= 0.9;
-  return r >= 0.9 && r <= 1.1;
-}
-
-function nutritionTrendCardHtml(analysed) {
-  const m = PROG_METRICS.find((x) => x.k === state.progMetric) || PROG_METRICS[0];
-  const profT = state.profile?.targets || {};
-  const pills = `<div class="prog-metrics">${PROG_METRICS.map((x) => `<button type="button" data-pm="${x.k}" class="${x.k === m.k ? "on" : ""}">${x.l}</button>`).join("")}</div>`;
-
-  if (state.progLoading) {
-    return `<div class="card"><h2>📊 Daily macro & calorie trends</h2>${pills}<div class="skel"></div><div class="skel" style="width:82%"></div><div class="skel" style="width:65%"></div></div>`;
-  }
-  if (state.progError) {
-    return `<div class="card"><h2>📊 Daily macro & calorie trends</h2>${pills}<div class="callout bad"><b>Could not load logs</b>${esc(state.progError)}</div></div>`;
-  }
-  if (!analysed.length) {
-    return `<div class="card"><h2>📊 Daily macro & calorie trends</h2>${pills}<p class="muted small">No analysed daily logs in this date range yet. Analyse entries in Daily Log to track your nutrition trends.</p></div>`;
-  }
-
-  const pts = analysed.map((l) => ({ d: l.log_date, v: Number(l.analysis[m.ak] || 0) }));
-  const avgVal = pts.reduce((a, p) => a + p.v, 0) / pts.length;
-  const targetVals = analysed
-    .map((l) => Number(l.analysis?.day_target?.[m.tk] || profT[m.ptk] || 0))
-    .filter((v) => v > 0);
-  const avgTarget = targetVals.length
-    ? targetVals.reduce((a, b) => a + b, 0) / targetVals.length
-    : Number(profT[m.ptk] || 0);
-  const onTargetCount = analysed.filter((l) => {
-    const val = Number(l.analysis[m.ak] || 0);
-    const tgt = Number(l.analysis?.day_target?.[m.tk] || profT[m.ptk] || 0);
-    return isMetricOnTarget(val, tgt, m.mode);
-  }).length;
-  const burnVals = analysed.map((l) => Number(l.analysis?.calories_burned || 0)).filter((v) => Number.isFinite(v) && v >= 0);
-  const avgBurn = burnVals.length ? Math.round(burnVals.reduce((a, b) => a + b, 0) / burnVals.length) : 0;
-  const pctDiff = avgTarget > 0 ? Math.round((avgVal - avgTarget) / avgTarget * 100) : null;
-  const avgVsTxt = avgTarget > 0
-    ? `${n0(avgVal)} / ${n0(avgTarget)} ${m.u}`
-    : `${n0(avgVal)} ${m.u}`;
-  const avgSub = pctDiff === null ? `avg ${m.l.toLowerCase()}` : `${pctDiff > 0 ? "+" : ""}${pctDiff}% vs target`;
-
-  return `<div class="card"><h2>📊 Daily macro & calorie trends</h2>
-    ${pills}
-    <div class="prog-kpis">
-      <div class="prog-kpi"><b>${analysed.length}</b><span>Days analysed</span></div>
-      <div class="prog-kpi"><b>${avgVsTxt}</b><span>${avgSub}</span></div>
-      <div class="prog-kpi"><b>${onTargetCount} / ${analysed.length}</b><span>Days on target</span></div>
-      <div class="prog-kpi"><b>${n0(avgBurn)} kcal</b><span>Avg est. exercise</span></div>
-    </div>
-    ${pts.length >= 2
-      ? lineChart(pts, { color: m.c, target: avgTarget > 0 ? avgTarget : null, label: m.l })
-      : `<p class="muted small">Add at least two analysed daily logs in this range to draw a trend line.</p>`}
-    <p class="muted small" style="margin-top:8px">Values come from AI-analysed Daily Log entries. The dashed line shows your target (${m.mode === "range5" ? "±5%" : m.mode === "min90" ? "≥90%" : "±10%"} counts as on target).</p>
-  </div>`;
-}
-
 function micronutrientCoverageCardHtml(analysed) {
   if (state.progLoading) {
-    return `<div class="card"><h2>🧬 Micronutrient coverage</h2><div class="skel"></div><div class="skel" style="width:76%"></div></div>`;
+    return `<div class="card"><h2>🧬 Micronutrient coverage</h2><div class="skel"></div><div class="skel" style="width:82%"></div><div class="skel" style="width:68%"></div></div>`;
   }
-  if (state.progError) return "";
+  if (state.progError) {
+    return `<div class="card"><h2>🧬 Micronutrient coverage</h2><div class="callout bad"><b>Could not load logs</b>${esc(state.progError)}</div></div>`;
+  }
   if (!analysed.length) {
-    return `<div class="card"><h2>🧬 Micronutrient coverage</h2><p class="muted small">No analysed logs with micronutrient data in this range.</p></div>`;
+    return `<div class="card"><h2>🧬 Micronutrient coverage</h2><p class="muted small">No analysed daily logs in this date range yet. Analyse entries in Daily Log to see your vitamin and mineral coverage.</p></div>`;
   }
 
   const buckets = new Map();
@@ -1580,37 +1546,74 @@ function micronutrientCoverageCardHtml(analysed) {
     });
   });
 
-  const list = Array.from(buckets.values())
-    .map((b) => ({ name: b.name, avgPct: Math.round(b.sum / b.count), days: b.count, meta: microMeta(b.name) }))
+  const all = Array.from(buckets.values())
+    .map((b) => {
+      const avgPct = Math.round(b.sum / b.count);
+      const meta = microMeta(b.name);
+      const isLimit = !!meta.limit;
+      const tier = isLimit
+        ? (avgPct <= 100 ? "good" : "low")
+        : avgPct < 50 ? "low" : avgPct < 80 ? "moderate" : "good";
+      const statusTxt = isLimit
+        ? (avgPct <= 100 ? "Within limit" : "Over limit")
+        : avgPct < 50 ? "Low" : avgPct < 80 ? "Moderate" : "Good";
+      const statusCls = tier === "low" ? "bad" : tier === "moderate" ? "warn" : "ok";
+      const col = tier === "low" ? "var(--bad)" : tier === "moderate" ? "var(--warn)" : "var(--ok)";
+      return { name: b.name, avgPct, days: b.count, meta, isLimit, tier, statusTxt, statusCls, col };
+    })
     .sort((a, b) => a.avgPct - b.avgPct);
 
-  if (!list.length) {
+  if (!all.length) {
     return `<div class="card"><h2>🧬 Micronutrient coverage</h2><p class="muted small">Your analysed logs in this range don't contain parseable micronutrient percentages yet. Re-analyse a day in Daily Log to populate them.</p></div>`;
   }
 
+  const lowCount = all.filter((x) => x.tier === "low").length;
+  const modCount = all.filter((x) => x.tier === "moderate").length;
+  const goodCount = all.filter((x) => x.tier === "good").length;
+  const activeFilter = state.progMicroFilter || "all";
+  const shown = activeFilter === "all" ? all : all.filter((x) => x.tier === activeFilter);
+  const filters = [
+    ["all", `All (${all.length})`],
+    ["low", `Low (${lowCount})`],
+    ["moderate", `Moderate (${modCount})`],
+    ["good", `Good (${goodCount})`],
+  ];
+
   return `<div class="card"><h2>🧬 Micronutrient coverage</h2>
-    <p class="muted small" style="margin-bottom:10px">Sorted from lowest average coverage to highest so shortfalls stand out first. AI-estimated averages from analysed logs.</p>
-    <div class="micro-cov">
-      ${list.map((x) => {
-        const isLimit = !!x.meta.limit;
-        const col = isLimit
-          ? (x.avgPct <= 100 ? "var(--ok)" : "var(--bad)")
-          : x.avgPct < 50 ? "var(--bad)" : x.avgPct < 80 ? "var(--warn)" : "var(--ok)";
-        const statusCls = isLimit
-          ? (x.avgPct <= 100 ? "ok" : "bad")
-          : x.avgPct < 50 ? "bad" : x.avgPct < 80 ? "warn" : "ok";
-        const statusTxt = isLimit
-          ? (x.avgPct <= 100 ? "Within limit" : "Over limit")
-          : x.avgPct < 50 ? "Low" : x.avgPct < 80 ? "Moderate" : "Good";
+    <p class="muted small" style="margin-bottom:10px">Average % of daily target across <b>${analysed.length}</b> analysed ${analysed.length === 1 ? "day" : "days"}, sorted lowest first so shortfalls stand out immediately.</p>
+    <div class="prog-kpis">
+      <div class="prog-kpi"><b>${all.length}</b><span>Tracked micros</span></div>
+      <div class="prog-kpi"><b style="color:var(--bad)">${lowCount}</b><span>Low (&lt;50%)</span></div>
+      <div class="prog-kpi"><b style="color:var(--warn)">${modCount}</b><span>Moderate (50–79%)</span></div>
+      <div class="prog-kpi"><b style="color:var(--ok)">${goodCount}</b><span>On target (≥80%)</span></div>
+    </div>
+    <div class="prog-metrics">${filters.map(([k, lab]) => `<button type="button" data-mf="${k}" class="${activeFilter === k ? "on" : ""}">${lab}</button>`).join("")}</div>
+    ${shown.length ? `<div class="micro-cov">
+      ${shown.map((x) => {
+        const markerLeft = x.isLimit ? 100 : 80;
+        const gapNote = x.isLimit
+          ? (x.avgPct <= 100 ? `Stay under 100% upper limit` : `${x.avgPct - 100}% above upper limit`)
+          : (x.avgPct >= 100 ? "Target reached on average" : `${100 - x.avgPct}% below daily target`);
         return `<div class="micro-cov-row">
           <div class="micro-cov-top">
-            <span>${x.meta.e} <b>${esc(x.name)}</b>${isLimit ? ' <span class="badge warn">limit</span>' : ""}</span>
-            <span class="micro-cov-meta"><span class="badge ${statusCls}">${statusTxt}</span> <b>${x.avgPct}%</b> · ${x.days} ${x.days === 1 ? "day" : "days"}</span>
+            <div class="micro-cov-name">
+              <span class="micro-cov-em">${x.meta.e}</span>
+              <div><b>${esc(x.name)}</b>${x.isLimit ? ' <span class="badge warn">limit</span>' : ""}${x.meta.why ? `<small>${esc(x.meta.why)}</small>` : ""}</div>
+            </div>
+            <span class="micro-cov-meta"><span class="badge ${x.statusCls}">${x.statusTxt}</span> <b>${x.avgPct}%</b></span>
           </div>
-          <div class="micro-cov-bar"><span style="width:${Math.min(x.avgPct, 100)}%;background:${col}"></span></div>
+          <div class="micro-cov-bar" role="progressbar" aria-valuenow="${Math.min(x.avgPct, 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(x.name)} coverage">
+            <span style="width:${Math.min(x.avgPct, 100)}%;background:${x.col}"></span>
+            <i style="left:${markerLeft}%" title="${x.isLimit ? "100% upper limit" : "80% target threshold"}"></i>
+          </div>
+          <div class="micro-cov-note">
+            <span>${gapNote}</span>
+            <span>${x.days} ${x.days === 1 ? "day" : "days"} logged</span>
+          </div>
         </div>`;
       }).join("")}
-    </div>
+    </div>` : `<p class="muted small">No micronutrients match this filter.</p>`}
+    <p class="muted small" style="margin-top:10px">AI-estimated averages from your analysed logs (not database-verified clinical measurements). The tick mark shows the 80% target threshold (100% for upper-limit nutrients like Sodium).</p>
   </div>`;
 }
 
@@ -1639,7 +1642,6 @@ function renderProgressContent() {
     .sort((a, b) => (a.log_date < b.log_date ? -1 : 1));
 
   box.innerHTML = `
-  ${nutritionTrendCardHtml(analysed)}
   ${micronutrientCoverageCardHtml(analysed)}
   ${asc.length ? `<div class="stats" style="margin-bottom:14px">
     ${statBox("cal", curW === null ? null : n1(curW) + " kg", "current weight")}
@@ -1656,8 +1658,8 @@ function renderProgressContent() {
     <p class="muted small" style="margin-top:8px">Showing the latest 60. Your Excel download includes everything. To add or update a measurement, use Daily Log.</p></div>`
   : `<div class="card empty-s"><div class="big">📏</div><h3>No measurements yet</h3><p class="muted">Add weight or waist when you log a day in Daily Log. A few entries per week is enough to see a trend.</p></div>`}`;
 
-  $$("[data-pm]", box).forEach((b) => (b.onclick = () => {
-    state.progMetric = b.dataset.pm;
+  $$("[data-mf]", box).forEach((b) => (b.onclick = () => {
+    state.progMicroFilter = b.dataset.mf;
     renderProgressContent();
   }));
 }
@@ -1669,7 +1671,7 @@ function renderProgress() {
   const { from, to, key } = progressBounds();
 
   $("#main").innerHTML = `
-  <div class="hero"><h1>📏 Progress</h1><p>Track your nutrition adherence, micronutrient coverage, weight, and waist trends from your Daily Log.</p></div>
+  <div class="hero"><h1>📏 Progress</h1><p>Track your micronutrient coverage, weight, and waist trends from your Daily Log.</p></div>
   <div class="prog-controls">
     <div class="prog-range-wrap">
       <div class="prog-seg" role="tablist" aria-label="Progress date range">
