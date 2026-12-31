@@ -320,17 +320,29 @@ table.t tr.click:hover { background:var(--soft); }
 .prog-kpi { background:var(--soft); border-radius:12px; padding:10px 12px; min-width:0; }
 .prog-kpi b { display:block; font-size:17px; line-height:1.2; overflow-wrap:anywhere; }
 .prog-kpi span { display:block; font-size:11.5px; color:var(--muted); margin-top:2px; }
-.micro-cov { display:grid; gap:10px; }
-.micro-cov-row { background:var(--soft); border:1px solid var(--line); border-radius:12px; padding:11px 12px; min-width:0; }
-.micro-cov-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap; font-size:13.5px; margin-bottom:7px; }
-.micro-cov-name { display:flex; align-items:flex-start; gap:8px; min-width:0; flex:1 1 160px; }
-.micro-cov-em { flex:none; font-size:16px; line-height:1.25; }
-.micro-cov-name small { display:block; font-size:11.5px; color:var(--muted); line-height:1.3; margin-top:1px; overflow-wrap:anywhere; }
-.micro-cov-meta { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:var(--muted); flex:none; }
-.micro-cov-bar { position:relative; height:9px; border-radius:99px; background:var(--line); overflow:visible; }
-.micro-cov-bar > span { display:block; height:100%; border-radius:99px; transition:width .35s ease; }
-.micro-cov-bar > i { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--text); opacity:.4; border-radius:1px; pointer-events:none; }
-.micro-cov-note { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:11.5px; color:var(--muted); margin-top:5px; }
+.macro-ov { display:grid; gap:10px; }
+.macro-ov-row { background:var(--soft); border:1px solid var(--line); border-radius:12px; padding:10px 12px; min-width:0; }
+.macro-ov-top { display:flex; justify-content:space-between; align-items:center; gap:6px 10px; flex-wrap:wrap; font-size:13.5px; margin-bottom:6px; }
+.macro-ov-name { display:inline-flex; align-items:center; gap:6px; font-weight:700; min-width:0; }
+.macro-ov-val { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12.5px; color:var(--muted); }
+.macro-ov-val b { color:var(--text); }
+.macro-ov-bar { position:relative; height:9px; border-radius:99px; background:var(--line); overflow:visible; }
+.macro-ov-bar > span { display:block; height:100%; border-radius:99px; transition:width .35s ease; }
+.macro-ov-bar > i { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--text); opacity:.45; border-radius:1px; pointer-events:none; }
+.macro-ov-sub { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:11.5px; color:var(--muted); margin-top:4px; }
+.prog-card-head { display:flex; align-items:center; justify-content:space-between; gap:8px 12px; flex-wrap:wrap; margin-bottom:10px; }
+.prog-card-head h2 { margin:0; font-size:17px; }
+.chart-type-seg button { padding:5px 11px; font-size:12px; }
+.prog-chart-wrap { width:100%; overflow:hidden; }
+.prog-svg { width:100%; height:auto; display:block; touch-action:manipulation; }
+.prog-svg text { fill:var(--muted); font-size:11px; }
+.prog-hit { cursor:pointer; }
+.prog-dot-active { stroke:var(--card); stroke-width:2.5; }
+.prog-readout { margin-top:10px; background:var(--soft); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:6px 12px; flex-wrap:wrap; font-size:13px; min-width:0; }
+.prog-readout-main { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; min-width:0; }
+.prog-legend { display:flex; gap:10px 14px; flex-wrap:wrap; font-size:11.5px; color:var(--muted); margin-top:8px; align-items:center; }
+.prog-legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:4px; vertical-align:middle; }
+.prog-legend i.dash { width:14px; height:0; border-top:2px dashed var(--text); border-radius:0; opacity:.6; }
 @media (max-width:480px) {
   .prog-seg { width:100%; }
   .prog-seg button { flex:1 1 auto; padding:6px 8px; font-size:12px; text-align:center; }
@@ -433,7 +445,8 @@ const state = {
   tab: "profile", planDay: 0, planSel: new Set([0, 1, 2, 3, 4, 5, 6]), failedDays: [],
   openLogs: new Set(), formOpen: false, editing: null, firstLoad: true,
   logView: "month", logYear: 0, logMonth: "", firstLogYear: 0,
-  progRange: "90", progFrom: "", progTo: "", progMicroFilter: "all",
+  progRange: "90", progFrom: "", progTo: "",
+  progMetric: "calories", progChartType: "line", progSelectedDate: "",
   progLogs: [], progLogsKey: "", progLoading: false, progError: "",
 };
 
@@ -1520,100 +1533,261 @@ async function loadProgressLogs(fromDate, toDate, key) {
   }
 }
 
-function micronutrientCoverageCardHtml(analysed) {
+const PROG_MACROS = [
+  { k: "calories", em: "🔥", l: "Calories", ak: "calories", tk: "kcal", ptk: "calories", u: "kcal", c: "var(--cal)", mode: "range5" },
+  { k: "protein", em: "💪", l: "Protein", ak: "protein_g", tk: "protein", ptk: "protein", u: "g", c: "var(--pro)", mode: "min90" },
+  { k: "carbs", em: "🍚", l: "Carbs", ak: "carbs_g", tk: "carbs", ptk: "carbs", u: "g", c: "var(--carb)", mode: "range10" },
+  { k: "fat", em: "🥑", l: "Fat", ak: "fat_g", tk: "fat", ptk: "fat", u: "g", c: "var(--fat)", mode: "range10" },
+  { k: "fibre", em: "🌿", l: "Fibre", ak: "fibre_g", tk: "fibre", ptk: "fibre", u: "g", c: "var(--fib)", mode: "min90" },
+];
+
+function macroAdherence(val, tgt, mode) {
+  if (!tgt || tgt <= 0) return { tier: "na", label: "No target", badge: "", color: "var(--accent)" };
+  const r = val / tgt;
+  if (mode === "range5") {
+    if (r >= 0.95 && r <= 1.05) return { tier: "ok", label: "On target", badge: "ok", color: "var(--ok)" };
+    if (r < 0.95) return { tier: r < 0.8 ? "bad" : "warn", label: "Below", badge: r < 0.8 ? "bad" : "warn", color: r < 0.8 ? "var(--bad)" : "var(--warn)" };
+    return { tier: r > 1.2 ? "bad" : "warn", label: "Above", badge: r > 1.2 ? "bad" : "warn", color: r > 1.2 ? "var(--bad)" : "var(--warn)" };
+  }
+  if (mode === "min90") {
+    if (r >= 0.9) return { tier: "ok", label: "On target", badge: "ok", color: "var(--ok)" };
+    if (r < 0.7) return { tier: "bad", label: "Below", badge: "bad", color: "var(--bad)" };
+    return { tier: "warn", label: "Below", badge: "warn", color: "var(--warn)" };
+  }
+  if (r >= 0.9 && r <= 1.1) return { tier: "ok", label: "On target", badge: "ok", color: "var(--ok)" };
+  if (r < 0.9) return { tier: r < 0.75 ? "bad" : "warn", label: "Below", badge: r < 0.75 ? "bad" : "warn", color: r < 0.75 ? "var(--bad)" : "var(--warn)" };
+  return { tier: r > 1.25 ? "bad" : "warn", label: "Above", badge: r > 1.25 ? "bad" : "warn", color: r > 1.25 ? "var(--bad)" : "var(--warn)" };
+}
+
+function macroPeriodStats(analysed, m) {
+  const profT = state.profile?.targets || {};
+  const entries = analysed.map((l) => {
+    const v = Number(l.analysis?.[m.ak] || 0);
+    const t = Number(l.analysis?.day_target?.[m.tk] || profT[m.ptk] || 0);
+    const adh = macroAdherence(v, t, m.mode);
+    return { d: l.log_date, v, t, diff: t > 0 ? v - t : null, adh };
+  });
+  const avgVal = entries.length ? entries.reduce((a, e) => a + e.v, 0) / entries.length : 0;
+  const tVals = entries.map((e) => e.t).filter((x) => x > 0);
+  const avgTarget = tVals.length ? tVals.reduce((a, b) => a + b, 0) / tVals.length : Number(profT[m.ptk] || 0);
+  const avgDiff = avgTarget > 0 ? avgVal - avgTarget : null;
+  const avgPct = avgTarget > 0 ? Math.round((avgVal - avgTarget) / avgTarget * 100) : null;
+  const avgRatio = avgTarget > 0 ? avgVal / avgTarget : 0;
+  const avgAdh = macroAdherence(avgVal, avgTarget, m.mode);
+  const onTarget = entries.filter((e) => e.adh.tier === "ok").length;
+  const sortedByVal = [...entries].sort((a, b) => a.v - b.v);
+  const minEntry = sortedByVal[0] || null;
+  const maxEntry = sortedByVal[sortedByVal.length - 1] || null;
+  return { entries, avgVal, avgTarget, avgDiff, avgPct, avgRatio, avgAdh, onTarget, minEntry, maxEntry };
+}
+
+function shortDateLbl(s) {
+  return new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+function macroReadoutHtml(entry, m) {
+  if (!entry) return "";
+  const diffTxt = entry.diff === null
+    ? ""
+    : `${entry.diff > 0 ? "+" : entry.diff < 0 ? "−" : ""}${n0(Math.abs(entry.diff))} ${m.u}`;
+  return `<div class="prog-readout" id="progReadout">
+    <div class="prog-readout-main">
+      <b>${shortDateLbl(entry.d)}</b>
+      <span>Actual: <b>${n0(entry.v)} ${m.u}</b></span>
+      ${entry.t > 0 ? `<span class="muted">Target: ${n0(entry.t)} ${m.u}</span>` : ""}
+      ${diffTxt ? `<span class="muted">(${diffTxt})</span>` : ""}
+    </div>
+    ${entry.t > 0 ? `<span class="badge ${entry.adh.badge}">${entry.adh.label}</span>` : ""}
+  </div>`;
+}
+
+function macroOverviewCardHtml(analysed) {
   if (state.progLoading) {
-    return `<div class="card"><h2>🧬 Micronutrient coverage</h2><div class="skel"></div><div class="skel" style="width:82%"></div><div class="skel" style="width:68%"></div></div>`;
+    return `<div class="card"><h2>🥗 Period average — actual vs target</h2><div class="skel"></div><div class="skel" style="width:85%"></div><div class="skel" style="width:70%"></div></div>`;
   }
   if (state.progError) {
-    return `<div class="card"><h2>🧬 Micronutrient coverage</h2><div class="callout bad"><b>Could not load logs</b>${esc(state.progError)}</div></div>`;
+    return `<div class="card"><h2>🥗 Period average — actual vs target</h2><div class="callout bad"><b>Could not load logs</b>${esc(state.progError)}</div></div>`;
   }
   if (!analysed.length) {
-    return `<div class="card"><h2>🧬 Micronutrient coverage</h2><p class="muted small">No analysed daily logs in this date range yet. Analyse entries in Daily Log to see your vitamin and mineral coverage.</p></div>`;
+    return `<div class="card"><h2>🥗 Period average — actual vs target</h2><p class="muted small">No analysed daily logs in this date range yet. Log and analyse a day in Daily Log to see your calorie and macro breakdown.</p></div>`;
   }
 
-  const buckets = new Map();
-  analysed.forEach((l) => {
-    const items = parseMicros(l.analysis?.micros_text || "");
-    items.forEach((item) => {
-      if (item.pct === null || !Number.isFinite(item.pct)) return;
-      const cleanName = String(item.name || "").replace(/\s+/g, " ").trim();
-      if (!cleanName) return;
-      const key = cleanName.toLowerCase();
-      if (!buckets.has(key)) buckets.set(key, { name: cleanName, sum: 0, count: 0 });
-      const b = buckets.get(key);
-      b.sum += Math.max(0, Number(item.pct));
-      b.count += 1;
-    });
-  });
-
-  const all = Array.from(buckets.values())
-    .map((b) => {
-      const avgPct = Math.round(b.sum / b.count);
-      const meta = microMeta(b.name);
-      const isLimit = !!meta.limit;
-      const tier = isLimit
-        ? (avgPct <= 100 ? "good" : "low")
-        : avgPct < 50 ? "low" : avgPct < 80 ? "moderate" : "good";
-      const statusTxt = isLimit
-        ? (avgPct <= 100 ? "Within limit" : "Over limit")
-        : avgPct < 50 ? "Low" : avgPct < 80 ? "Moderate" : "Good";
-      const statusCls = tier === "low" ? "bad" : tier === "moderate" ? "warn" : "ok";
-      const col = tier === "low" ? "var(--bad)" : tier === "moderate" ? "var(--warn)" : "var(--ok)";
-      return { name: b.name, avgPct, days: b.count, meta, isLimit, tier, statusTxt, statusCls, col };
-    })
-    .sort((a, b) => a.avgPct - b.avgPct);
-
-  if (!all.length) {
-    return `<div class="card"><h2>🧬 Micronutrient coverage</h2><p class="muted small">Your analysed logs in this range don't contain parseable micronutrient percentages yet. Re-analyse a day in Daily Log to populate them.</p></div>`;
-  }
-
-  const lowCount = all.filter((x) => x.tier === "low").length;
-  const modCount = all.filter((x) => x.tier === "moderate").length;
-  const goodCount = all.filter((x) => x.tier === "good").length;
-  const activeFilter = state.progMicroFilter || "all";
-  const shown = activeFilter === "all" ? all : all.filter((x) => x.tier === activeFilter);
-  const filters = [
-    ["all", `All (${all.length})`],
-    ["low", `Low (${lowCount})`],
-    ["moderate", `Moderate (${modCount})`],
-    ["good", `Good (${goodCount})`],
-  ];
-
-  return `<div class="card"><h2>🧬 Micronutrient coverage</h2>
-    <p class="muted small" style="margin-bottom:10px">Average % of daily target across <b>${analysed.length}</b> analysed ${analysed.length === 1 ? "day" : "days"}, sorted lowest first so shortfalls stand out immediately.</p>
-    <div class="prog-kpis">
-      <div class="prog-kpi"><b>${all.length}</b><span>Tracked micros</span></div>
-      <div class="prog-kpi"><b style="color:var(--bad)">${lowCount}</b><span>Low (&lt;50%)</span></div>
-      <div class="prog-kpi"><b style="color:var(--warn)">${modCount}</b><span>Moderate (50–79%)</span></div>
-      <div class="prog-kpi"><b style="color:var(--ok)">${goodCount}</b><span>On target (≥80%)</span></div>
-    </div>
-    <div class="prog-metrics">${filters.map(([k, lab]) => `<button type="button" data-mf="${k}" class="${activeFilter === k ? "on" : ""}">${lab}</button>`).join("")}</div>
-    ${shown.length ? `<div class="micro-cov">
-      ${shown.map((x) => {
-        const markerLeft = x.isLimit ? 100 : 80;
-        const gapNote = x.isLimit
-          ? (x.avgPct <= 100 ? `Stay under 100% upper limit` : `${x.avgPct - 100}% above upper limit`)
-          : (x.avgPct >= 100 ? "Target reached on average" : `${100 - x.avgPct}% below daily target`);
-        return `<div class="micro-cov-row">
-          <div class="micro-cov-top">
-            <div class="micro-cov-name">
-              <span class="micro-cov-em">${x.meta.e}</span>
-              <div><b>${esc(x.name)}</b>${x.isLimit ? ' <span class="badge warn">limit</span>' : ""}${x.meta.why ? `<small>${esc(x.meta.why)}</small>` : ""}</div>
-            </div>
-            <span class="micro-cov-meta"><span class="badge ${x.statusCls}">${x.statusTxt}</span> <b>${x.avgPct}%</b></span>
+  return `<div class="card"><h2>🥗 Period average — actual vs target</h2>
+    <p class="muted small" style="margin-bottom:10px">Average daily intake across <b>${analysed.length}</b> analysed ${analysed.length === 1 ? "day" : "days"} compared against your saved target.</p>
+    <div class="macro-ov">
+      ${PROG_MACROS.map((m) => {
+        const st = macroPeriodStats(analysed, m);
+        const barMax = Math.max(st.avgTarget * 1.25, st.avgVal, 1);
+        const fillW = Math.min(st.avgVal / barMax * 100, 100);
+        const markL = st.avgTarget > 0 ? Math.min(st.avgTarget / barMax * 100, 100) : 0;
+        const diffStr = st.avgDiff === null
+          ? "No target set"
+          : `${st.avgDiff > 0 ? "+" : st.avgDiff < 0 ? "−" : ""}${n0(Math.abs(st.avgDiff))} ${m.u} (${st.avgPct > 0 ? "+" : ""}${st.avgPct}%)`;
+        return `<div class="macro-ov-row">
+          <div class="macro-ov-top">
+            <span class="macro-ov-name">${m.em} ${m.l}</span>
+            <span class="macro-ov-val"><b>${n0(st.avgVal)}</b>${st.avgTarget > 0 ? ` / ${n0(st.avgTarget)} ${m.u}` : ` ${m.u}`} <span class="badge ${st.avgAdh.badge}">${st.avgAdh.label}</span></span>
           </div>
-          <div class="micro-cov-bar" role="progressbar" aria-valuenow="${Math.min(x.avgPct, 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(x.name)} coverage">
-            <span style="width:${Math.min(x.avgPct, 100)}%;background:${x.col}"></span>
-            <i style="left:${markerLeft}%" title="${x.isLimit ? "100% upper limit" : "80% target threshold"}"></i>
+          <div class="macro-ov-bar" role="progressbar" aria-valuenow="${Math.round(st.avgRatio * 100)}" aria-valuemin="0" aria-valuemax="125" aria-label="${m.l} average vs target">
+            <span style="width:${fillW}%;background:${m.c}"></span>
+            ${st.avgTarget > 0 ? `<i style="left:${markL}%" title="Target: ${n0(st.avgTarget)} ${m.u}"></i>` : ""}
           </div>
-          <div class="micro-cov-note">
-            <span>${gapNote}</span>
-            <span>${x.days} ${x.days === 1 ? "day" : "days"} logged</span>
-          </div>
+          <div class="macro-ov-sub"><span>${diffStr}</span><span>${st.onTarget} / ${analysed.length} days on target</span></div>
         </div>`;
       }).join("")}
-    </div>` : `<p class="muted small">No micronutrients match this filter.</p>`}
-    <p class="muted small" style="margin-top:10px">AI-estimated averages from your analysed logs (not database-verified clinical measurements). The tick mark shows the 80% target threshold (100% for upper-limit nutrients like Sodium).</p>
+    </div>
+  </div>`;
+}
+
+function macroLineSvg(entries, avgTarget, m, activeDate) {
+  const W = 640, H = 220, pl = 48, pr = 16, pt = 18, pb = 28;
+  const xs = entries.map((e) => Date.parse(e.d + "T00:00:00Z"));
+  const x0 = xs[0], x1 = xs[xs.length - 1];
+  const allVals = entries.map((e) => e.v).concat(avgTarget > 0 ? [avgTarget] : []);
+  let vmin = Math.min(...allVals), vmax = Math.max(...allVals);
+  if (avgTarget > 0) vmin = Math.min(vmin, avgTarget * 0.75);
+  const pad = (vmax - vmin) * 0.14 || Math.max(vmax * 0.15, 10);
+  vmin = Math.max(0, vmin - pad);
+  vmax += pad;
+
+  const X = (t) => pl + (W - pl - pr) * ((t - x0) / (x1 - x0 || 1));
+  const Y = (v) => pt + (H - pt - pb) * (1 - (v - vmin) / (vmax - vmin || 1));
+  const gradId = `pg_${m.k}`;
+  const path = entries.map((e, i) => `${i ? "L" : "M"}${X(xs[i]).toFixed(1)} ${Y(e.v).toFixed(1)}`).join(" ");
+  const area = `${path} L${X(x1).toFixed(1)} ${H - pb} L${X(x0).toFixed(1)} ${H - pb} Z`;
+
+  const grid = [0, 1, 2, 3].map((i) => {
+    const v = vmin + ((vmax - vmin) * i) / 3;
+    return `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" style="stroke:var(--line)"/>
+      <text x="${pl - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${n0(v)}</text>`;
+  }).join("");
+
+  const targetLine = avgTarget > 0
+    ? `<line x1="${pl}" x2="${W - pr}" y1="${Y(avgTarget).toFixed(1)}" y2="${Y(avgTarget).toFixed(1)}" style="stroke:var(--text);opacity:.55" stroke-width="1.5" stroke-dasharray="5 4"/>
+       <text x="${W - pr}" y="${(Math.max(Y(avgTarget) - 5, pt + 8)).toFixed(1)}" text-anchor="end" style="fill:var(--text);opacity:.78;font-weight:700">Target ${n0(avgTarget)}</text>`
+    : "";
+
+  const rDot = entries.length > 45 ? 3 : 4.5;
+  const dots = entries.map((e, i) => {
+    const cx = X(xs[i]).toFixed(1), cy = Y(e.v).toFixed(1);
+    const active = e.d === activeDate;
+    return `<g class="prog-hit" data-pd="${e.d}">
+      <circle cx="${cx}" cy="${cy}" r="13" fill="transparent"/>
+      <circle cx="${cx}" cy="${cy}" r="${active ? rDot + 2 : rDot}" style="fill:${e.adh.color}" class="${active ? "prog-dot-active" : ""}"/>
+    </g>`;
+  }).join("");
+
+  const midIdx = Math.floor(entries.length / 2);
+  const midLabel = entries.length >= 5
+    ? `<text x="${X(xs[midIdx]).toFixed(1)}" y="${H - 7}" text-anchor="middle">${shortDateLbl(entries[midIdx].d)}</text>`
+    : "";
+
+  return `<svg class="prog-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.l)} trend line compared with target">
+    <defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" style="stop-color:${m.c};stop-opacity:.28"/>
+      <stop offset="100%" style="stop-color:${m.c};stop-opacity:.02"/>
+    </linearGradient></defs>
+    ${grid}
+    ${targetLine}
+    <path d="${area}" fill="url(#${gradId})"/>
+    <path d="${path}" fill="none" style="stroke:${m.c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${dots}
+    <text x="${pl}" y="${H - 7}" text-anchor="start">${shortDateLbl(entries[0].d)}</text>
+    ${midLabel}
+    <text x="${W - pr}" y="${H - 7}" text-anchor="end">${shortDateLbl(entries[entries.length - 1].d)}</text>
+  </svg>`;
+}
+
+function macroBarSvg(entries, avgTarget, m, activeDate) {
+  const W = 640, H = 220, pl = 48, pr = 14, pt = 18, pb = 28;
+  const maxVal = Math.max(...entries.map((e) => e.v), avgTarget > 0 ? avgTarget : 0, 1);
+  const vmax = maxVal * 1.15;
+  const base = H - pb;
+  const plotH = H - pt - pb;
+  const Y = (v) => pt + plotH * (1 - v / vmax);
+  const step = (W - pl - pr) / Math.max(entries.length, 1);
+  const bw = Math.max(Math.min(step * 0.68, 36), 3);
+
+  const grid = [0, 1, 2, 3].map((i) => {
+    const v = (vmax * i) / 3;
+    return `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" style="stroke:var(--line)"/>
+      <text x="${pl - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${n0(v)}</text>`;
+  }).join("");
+
+  const bars = entries.map((e, i) => {
+    const x = pl + i * step + (step - bw) / 2;
+    const h = Math.max((e.v / vmax) * plotH, e.v > 0 ? 2 : 0);
+    const active = e.d === activeDate;
+    return `<g class="prog-hit" data-pd="${e.d}">
+      <rect x="${(pl + i * step).toFixed(1)}" y="${pt}" width="${step.toFixed(1)}" height="${plotH}" fill="transparent"/>
+      <rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${bw > 8 ? 4 : 2}" style="fill:${e.adh.color};opacity:${active ? 1 : 0.82}${active ? ";stroke:var(--text);stroke-width:1.5" : ""}"/>
+    </g>`;
+  }).join("");
+
+  const targetLine = avgTarget > 0
+    ? `<line x1="${pl}" x2="${W - pr}" y1="${Y(avgTarget).toFixed(1)}" y2="${Y(avgTarget).toFixed(1)}" style="stroke:var(--text);opacity:.7" stroke-width="1.5" stroke-dasharray="5 4"/>
+       <text x="${W - pr}" y="${(Math.max(Y(avgTarget) - 5, pt + 8)).toFixed(1)}" text-anchor="end" style="fill:var(--text);opacity:.85;font-weight:700">Target ${n0(avgTarget)}</text>`
+    : "";
+
+  const midIdx = Math.floor(entries.length / 2);
+  const midLabel = entries.length >= 5
+    ? `<text x="${(pl + midIdx * step + step / 2).toFixed(1)}" y="${H - 7}" text-anchor="middle">${shortDateLbl(entries[midIdx].d)}</text>`
+    : "";
+
+  return `<svg class="prog-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.l)} daily bars compared with target">
+    ${grid}
+    ${bars}
+    ${targetLine}
+    <text x="${pl}" y="${H - 7}" text-anchor="start">${shortDateLbl(entries[0].d)}</text>
+    ${midLabel}
+    <text x="${W - pr}" y="${H - 7}" text-anchor="end">${shortDateLbl(entries[entries.length - 1].d)}</text>
+  </svg>`;
+}
+
+function macroTrendCardHtml(analysed) {
+  const m = PROG_MACROS.find((x) => x.k === state.progMetric) || PROG_MACROS[0];
+  const ct = state.progChartType === "bar" ? "bar" : "line";
+  const head = `<div class="prog-card-head">
+    <h2>📈 Target vs actual</h2>
+    <div class="seg chart-type-seg" role="tablist" aria-label="Chart type">
+      <button type="button" data-ct="line" class="${ct === "line" ? "on" : ""}">Line</button>
+      <button type="button" data-ct="bar" class="${ct === "bar" ? "on" : ""}">Bars</button>
+    </div>
+  </div>
+  <div class="prog-metrics">${PROG_MACROS.map((x) => `<button type="button" data-pm="${x.k}" class="${x.k === m.k ? "on" : ""}">${x.em} ${x.l}</button>`).join("")}</div>`;
+
+  if (state.progLoading) {
+    return `<div class="card">${head}<div class="skel"></div><div class="skel" style="width:82%"></div><div class="skel" style="width:65%"></div></div>`;
+  }
+  if (state.progError) return "";
+  if (analysed.length < 2) {
+    return `<div class="card">${head}<p class="muted small">${analysed.length === 1 ? "One analysed day found in this range. Analyse at least two days in Daily Log to draw the trend graph." : "No analysed daily logs in this range yet. Log and analyse at least two days to compare actual intake against your target."}</p></div>`;
+  }
+
+  const st = macroPeriodStats(analysed, m);
+  const activeEntry = st.entries.find((e) => e.d === state.progSelectedDate) || st.entries[st.entries.length - 1];
+  const avgTxt = st.avgTarget > 0 ? `${n0(st.avgVal)} / ${n0(st.avgTarget)} ${m.u}` : `${n0(st.avgVal)} ${m.u}`;
+  const avgSub = st.avgPct === null ? "Average taken" : `${st.avgPct > 0 ? "+" : ""}${st.avgPct}% vs target`;
+  const rangeTxt = st.minEntry && st.maxEntry ? `${n0(st.minEntry.v)} – ${n0(st.maxEntry.v)} ${m.u}` : "–";
+
+  return `<div class="card">${head}
+    <div class="prog-kpis">
+      <div class="prog-kpi"><b>${analysed.length}</b><span>Days analysed</span></div>
+      <div class="prog-kpi"><b>${avgTxt}</b><span>${avgSub}</span></div>
+      <div class="prog-kpi"><b>${st.onTarget} / ${analysed.length}</b><span>Days on target</span></div>
+      <div class="prog-kpi"><b>${rangeTxt}</b><span>Lowest / highest</span></div>
+    </div>
+    <div class="prog-chart-wrap">
+      ${ct === "line" ? macroLineSvg(st.entries, st.avgTarget, m, activeEntry.d) : macroBarSvg(st.entries, st.avgTarget, m, activeEntry.d)}
+    </div>
+    ${macroReadoutHtml(activeEntry, m)}
+    <div class="prog-legend">
+      <span><i style="background:var(--ok)"></i>On target</span>
+      <span><i style="background:var(--warn)"></i>Slightly off</span>
+      <span><i style="background:var(--bad)"></i>Far off</span>
+      <span><i class="dash"></i>Daily target</span>
+    </div>
+    <p class="muted small" style="margin-top:6px">Tap or hover any point/bar to inspect that day. On-target range: ${m.mode === "range5" ? "±5% of target" : m.mode === "min90" ? "≥90% of target" : "±10% of target"}.</p>
   </div>`;
 }
 
@@ -1642,7 +1816,8 @@ function renderProgressContent() {
     .sort((a, b) => (a.log_date < b.log_date ? -1 : 1));
 
   box.innerHTML = `
-  ${micronutrientCoverageCardHtml(analysed)}
+  ${macroOverviewCardHtml(analysed)}
+  ${macroTrendCardHtml(analysed)}
   ${asc.length ? `<div class="stats" style="margin-bottom:14px">
     ${statBox("cal", curW === null ? null : n1(curW) + " kg", "current weight")}
     ${statBox("fib", chg === null ? null : signedKg(chg) + " kg", "since you started")}
@@ -1658,10 +1833,45 @@ function renderProgressContent() {
     <p class="muted small" style="margin-top:8px">Showing the latest 60. Your Excel download includes everything. To add or update a measurement, use Daily Log.</p></div>`
   : `<div class="card empty-s"><div class="big">📏</div><h3>No measurements yet</h3><p class="muted">Add weight or waist when you log a day in Daily Log. A few entries per week is enough to see a trend.</p></div>`}`;
 
-  $$("[data-mf]", box).forEach((b) => (b.onclick = () => {
-    state.progMicroFilter = b.dataset.mf;
+  $$("[data-pm]", box).forEach((b) => (b.onclick = () => {
+    state.progMetric = b.dataset.pm;
     renderProgressContent();
   }));
+  $$("[data-ct]", box).forEach((b) => (b.onclick = () => {
+    state.progChartType = b.dataset.ct;
+    renderProgressContent();
+  }));
+  const activeMacro = PROG_MACROS.find((x) => x.k === state.progMetric) || PROG_MACROS[0];
+  const activeStats = macroPeriodStats(analysed, activeMacro);
+  const selectDate = (dt) => {
+    if (!dt || dt === state.progSelectedDate) return;
+    state.progSelectedDate = dt;
+    const e = activeStats.entries.find((x) => x.d === dt);
+    const rd = $("#progReadout", box);
+    if (rd && e) rd.outerHTML = macroReadoutHtml(e, activeMacro);
+    $$("[data-pd]", box).forEach((g) => {
+      const isAct = g.dataset.pd === dt;
+      if (state.progChartType === "line") {
+        const dot = g.querySelectorAll("circle")[1];
+        if (dot) {
+          dot.classList.toggle("prog-dot-active", isAct);
+          const baseR = activeStats.entries.length > 45 ? 3 : 4.5;
+          dot.setAttribute("r", isAct ? baseR + 2 : baseR);
+        }
+      } else {
+        const bar = g.querySelectorAll("rect")[1];
+        if (bar) {
+          bar.style.opacity = isAct ? "1" : "0.82";
+          bar.style.stroke = isAct ? "var(--text)" : "";
+          bar.style.strokeWidth = isAct ? "1.5" : "";
+        }
+      }
+    });
+  };
+  $$("[data-pd]", box).forEach((g) => {
+    g.addEventListener("click", () => selectDate(g.dataset.pd));
+    g.addEventListener("mouseenter", () => selectDate(g.dataset.pd));
+  });
 }
 
 function renderProgress() {
@@ -1671,7 +1881,7 @@ function renderProgress() {
   const { from, to, key } = progressBounds();
 
   $("#main").innerHTML = `
-  <div class="hero"><h1>📏 Progress</h1><p>Track your micronutrient coverage, weight, and waist trends from your Daily Log.</p></div>
+  <div class="hero"><h1>📏 Progress</h1><p>Track your calories, macros (target vs actual), weight, and waist trends from your Daily Log.</p></div>
   <div class="prog-controls">
     <div class="prog-range-wrap">
       <div class="prog-seg" role="tablist" aria-label="Progress date range">
