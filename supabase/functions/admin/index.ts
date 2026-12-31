@@ -71,6 +71,7 @@ Deno.serve(async (req: Request) => {
         ]);
         if (stats.error) throw new Error("admin_user_stats: " + stats.error.message);
         if (series.error) throw new Error("admin_daily_series: " + series.error.message);
+        if (errs.error) throw new Error("api_log: " + errs.error.message);
         const byId: any = {};
         (stats.data ?? []).forEach((s: any) => { byId[s.user_id] = s; });
         const emailById: any = {};
@@ -104,15 +105,19 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, id: data.user?.id });
       }
       case "reset_password": {
+        const userId = typeof body.user_id === "string" ? body.user_id.trim() : "";
+        if (!userId) return json({ error: "Missing or invalid user_id." }, 400);
         const password = String(body.password ?? "");
         if (password.length < 8) return json({ error: "The password must be at least 8 characters." });
-        const { error } = await admin.auth.admin.updateUserById(String(body.user_id), { password });
+        const { error } = await admin.auth.admin.updateUserById(userId, { password });
         if (error) return json({ error: error.message });
         return json({ ok: true });
       }
       case "delete_user": {
-        if (String(body.user_id) === me.id) return json({ error: "You cannot delete your own account here." });
-        const { error } = await admin.auth.admin.deleteUser(String(body.user_id));
+        const userId = typeof body.user_id === "string" ? body.user_id.trim() : "";
+        if (!userId) return json({ error: "Missing or invalid user_id." }, 400);
+        if (userId === me.id) return json({ error: "You cannot delete your own account here." });
+        const { error } = await admin.auth.admin.deleteUser(userId);
         if (error) return json({ error: error.message });
         return json({ ok: true });
       }
