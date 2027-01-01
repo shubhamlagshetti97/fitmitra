@@ -275,6 +275,25 @@ ol.steps li::before { content:counter(s); flex:none; width:24px; height:24px; bo
 .empty-s { text-align:center; padding:30px 10px; }
 .empty-s .big { font-size:42px; }
 .hint-pill { margin-top:8px; display:inline-flex; gap:6px; align-items:center; padding:6px 12px; border-radius:16px; font-size:13px; white-space:normal; line-height:1.35; max-width:100%; overflow-wrap:anywhere; text-align:left; }
+.rolling-head { display:flex; align-items:center; justify-content:space-between; gap:8px 12px; flex-wrap:wrap; margin:16px 0 10px; font-size:13px; color:var(--muted); line-height:1.35; }
+.rolling-head .rolling-meta { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
+.rolling-head b, .rolling-head strong { color:var(--text); font-weight:700; }
+.rolling-pill { display:inline-flex; align-items:center; padding:3px 10px; border-radius:999px; font-size:11.5px; font-weight:600; color:var(--muted); background:var(--soft); border:1px solid var(--line); white-space:nowrap; }
+.period-banner { display:flex; align-items:center; gap:12px 16px; margin-bottom:16px; padding:14px 16px; background:var(--card); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:16px; box-shadow:var(--shadow); }
+.period-banner-main { display:flex; align-items:center; gap:12px; flex:1; min-width:0; }
+.period-banner-ico { width:40px; height:40px; flex:none; border-radius:12px; display:grid; place-items:center; color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,transparent); }
+.period-banner-ico svg { width:20px; height:20px; display:block; }
+.period-banner-copy { flex:1; min-width:0; }
+.period-banner-title { font-size:15px; font-weight:700; color:var(--text); line-height:1.3; margin:0; }
+.period-banner-sub { font-size:13px; color:var(--muted); line-height:1.4; margin:2px 0 0; overflow-wrap:anywhere; }
+.period-banner-sub strong { color:var(--text); font-weight:600; }
+.period-banner-act { flex:none; }
+.period-banner-act .btn { white-space:nowrap; }
+@media (max-width:520px) {
+  .period-banner { flex-direction:column; align-items:stretch; gap:12px; padding:14px; }
+  .period-banner-act { width:100%; }
+  .period-banner-act .btn { width:100%; justify-content:center; }
+}
 table.t { width:100%; border-collapse:collapse; font-size:14px; }
 table.t th, table.t td { padding:9px 8px; text-align:left; border-bottom:1px solid var(--line); }
 table.t th { font-size:12px; color:var(--muted); font-weight:700; }
@@ -445,6 +464,7 @@ const state = {
   tab: "profile", planDay: 0, planSel: new Set([0, 1, 2, 3, 4, 5, 6]), failedDays: [],
   openLogs: new Set(), formOpen: false, editing: null, firstLoad: true,
   logView: "month", logYear: 0, logMonth: "", firstLogYear: 0,
+  hasAnyLogs: false, latestLogDate: "", recentLogs: [],
   progRange: "90", progFrom: "", progTo: "",
   progMetric: "calories", progChartType: "line", progSelectedDate: "",
   progLogs: [], progLogsKey: "", progLoading: false, progError: "",
@@ -596,8 +616,22 @@ async function loadMeasures() {
   state.measures = (data || []).map((m) => ({ ...m, weight_kg: m.weight_kg === null ? null : Number(m.weight_kg), waist_cm: m.waist_cm === null ? null : Number(m.waist_cm) }));
 }
 async function loadFirstYear() {
-  const { data } = await sb.from("logs").select("log_date").eq("user_id", state.user.id).order("log_date", { ascending: true }).limit(1);
-  state.firstLogYear = data?.[0] ? Number(data[0].log_date.slice(0, 4)) : new Date().getFullYear();
+  const [oldest, newest] = await Promise.all([
+    sb.from("logs").select("log_date").eq("user_id", state.user.id).order("log_date", { ascending: true }).limit(1),
+    sb.from("logs").select("log_date").eq("user_id", state.user.id).order("log_date", { ascending: false }).limit(1),
+  ]);
+  const minDate = oldest.data?.[0]?.log_date || "";
+  const maxDate = newest.data?.[0]?.log_date || "";
+  state.firstLogYear = minDate ? Number(minDate.slice(0, 4)) : new Date().getFullYear();
+  state.latestLogDate = maxDate;
+  state.hasAnyLogs = !!maxDate;
+}
+async function loadRecentLogs() {
+  const from = shiftDateStr(29);
+  const to = todayStr();
+  const { data, error } = await sb.from("logs").select("*").eq("user_id", state.user.id).gte("log_date", from).lte("log_date", to).order("log_date", { ascending: false }).limit(100);
+  if (error) throw error;
+  state.recentLogs = data || [];
 }
 async function checkAdmin() { try { state.isAdmin = !!(await callEdge("admin", "whoami")).admin; } catch { state.isAdmin = false; } }
 
@@ -628,7 +662,7 @@ async function render() {
   app.innerHTML = '<div class="splash"><span class="spin big"></span></div>';
   const today = todayStr();
   if (!state.logYear) { state.logYear = Number(today.slice(0, 4)); state.logMonth = today.slice(0, 7); }
-  const res = await Promise.allSettled([loadProfile(), loadPlan(), loadLogs(), loadMeasures(), loadFirstYear(), checkAdmin()]);
+  const res = await Promise.allSettled([loadProfile(), loadPlan(), loadLogs(), loadMeasures(), loadFirstYear(), loadRecentLogs(), checkAdmin()]);
   if (res.slice(0, 4).some((r) => r.status === "rejected")) toast(errMsg(res.find((r) => r.status === "rejected").reason), "err");
   if (state.firstLoad) {
     state.firstLoad = false;
@@ -840,7 +874,7 @@ function renderProfile() {
   const d = state.profile?.data || {};
   const t = state.profile?.targets;
   const hasPlan = !!(state.plan?.days || []).some(Boolean);
-  const done = [!!t, hasPlan, state.logs.length > 0];
+  const done = [!!t, hasPlan, state.hasAnyLogs || state.logs.length > 0];
   const steps = [["Set up your profile and get your targets", "profile"], ["Plan your week of meals", "plan"], ["Log a day and get your analysis", "log"]];
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
@@ -849,7 +883,7 @@ function renderProfile() {
   $("#main").innerHTML = `
   <div class="hero"><h1>${greet}, ${esc(firstName())} 👋</h1>
     <p>${t ? "Here is your personal nutrition plan." : "Let's set you up. It takes about two minutes."}</p></div>
-  ${stale ? `<div class="callout warn" style="margin-bottom:14px"><b>⚖️ Your weight has changed</b>Your latest logged weight is <b>${n1(lw.weight_kg)} kg</b> (your profile says ${n1(d.weight)} kg). Updating your targets keeps them accurate.
+  ${stale ? `<div class="callout warn" style="margin-bottom:14px"><b>⚖️ Your weight has changed</b>Your latest logged weight is <strong>${n1(lw.weight_kg)} kg</strong> (your profile says ${n1(d.weight)} kg). Updating your targets keeps them accurate.
     <div class="row" style="margin-top:8px"><button id="upW" class="btn sm primary">Update my targets</button></div></div>` : ""}
   ${done.every(Boolean) ? "" : `<div class="card"><h2>🚀 Getting started</h2><div class="steps-start">
     ${steps.map(([l, tab], i) => `<div class="stp ${done[i] ? "done" : ""}"><div class="dot">${done[i] ? "✓" : i + 1}</div><div class="t">${l}</div>
@@ -918,7 +952,7 @@ function renderProfile() {
     busy($("#del"), "Deleting...", async () => {
       try {
         for (const tb of ["logs", "measurements", "meal_plans", "profiles"]) { const { error } = await sb.from(tb).delete().eq("user_id", state.user.id); if (error) throw error; }
-        state.plan = null; state.logs = []; state.measures = []; state.progLogs = []; state.progLogsKey = ""; await loadProfile(); state.tab = "profile"; renderShell(); toast("All your data was deleted.", "ok");
+        state.plan = null; state.logs = []; state.measures = []; state.recentLogs = []; state.hasAnyLogs = false; state.latestLogDate = ""; state.progLogs = []; state.progLogsKey = ""; await loadProfile(); state.tab = "profile"; renderShell(); toast("All your data was deleted.", "ok");
       } catch (e) { toast(errMsg(e), "err"); }
     });
   };
@@ -1247,6 +1281,40 @@ function weightChange(prefix) {
   const w = state.measures.filter((m) => m.weight_kg !== null && m.measured_on.startsWith(prefix)).sort((a, b) => (a.measured_on < b.measured_on ? -1 : 1));
   return w.length >= 2 ? w[w.length - 1].weight_kg - w[0].weight_kg : null;
 }
+function weightChangeRange(fromDate, toDate) {
+  const w = state.measures.filter((m) => m.weight_kg !== null && m.measured_on >= fromDate && m.measured_on <= toDate).sort((a, b) => (a.measured_on < b.measured_on ? -1 : 1));
+  return w.length >= 2 ? w[w.length - 1].weight_kg - w[0].weight_kg : null;
+}
+function formatLongDate(dateStr) {
+  if (!dateStr) return "";
+  return new Date(dateStr + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+function rolling30SummaryHtml(includeAnalysed = false) {
+  const from = shiftDateStr(29);
+  const to = todayStr();
+  const s = summarise(state.recentLogs);
+  const wc = weightChangeRange(from, to);
+  const lbl = `${shortDateLbl(from)} – ${shortDateLbl(to)}`;
+  return `<div class="rolling-head"><span class="rolling-meta"><strong>Last 30 days</strong> · ${esc(lbl)}</span><span class="rolling-pill">Rolling avg</span></div>
+  <div class="stats" style="margin-bottom:14px">${statBox("fat", s.days, "days logged")}${includeAnalysed ? statBox("fib", s.analysed, "days analysed") : ""}${statBox("cal", s.kcal === null ? null : n0(s.kcal), "avg kcal eaten")}${statBox("pro", s.protein, "avg protein (g)")}${statBox("wat", wc === null ? null : signedKg(wc) + " kg", "weight change")}</div>`;
+}
+function emptyHistoryBannerHtml(periodLabel, mode) {
+  if (!state.hasAnyLogs || !state.latestLogDate) return "";
+  const latestYm = state.latestLogDate.slice(0, 7);
+  const latestY = state.latestLogDate.slice(0, 4);
+  const targetLabel = mode === "year" ? latestY : monthName(latestYm);
+  const calIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
+  return `<div class="period-banner" role="status">
+    <div class="period-banner-main">
+      <div class="period-banner-ico">${calIcon}</div>
+      <div class="period-banner-copy">
+        <div class="period-banner-title">No logs in ${esc(periodLabel)} yet</div>
+        <div class="period-banner-sub">Your earlier entries are safe. Last logged <strong>${esc(formatLongDate(state.latestLogDate))}</strong>.</div>
+      </div>
+    </div>
+    <div class="period-banner-act"><button type="button" class="btn sm primary" data-jump="${esc(state.latestLogDate)}" data-jump-mode="${mode}">View ${esc(targetLabel)} &rarr;</button></div>
+  </div>`;
+}
 const statBox = (cls, v, l) => `<div class="stat tint n-${cls}"><b>${v === null || v === undefined ? "–" : v}</b><span>${l}</span></div>`;
 
 function logFormHtml(l) {
@@ -1324,7 +1392,11 @@ function logHeaderHtml() {
 function yearTableHtml() {
   const rows = Array.from({ length: 12 }, (_, i) => { const ym = `${state.logYear}-${String(i + 1).padStart(2, "0")}`; const logs = monthLogs(ym); return { ym, s: summarise(logs), wc: weightChange(ym) }; });
   const total = summarise(state.logs); const wy = weightChange(String(state.logYear));
-  return `<div class="stats" style="margin-bottom:14px">${statBox("fat", total.days, "days logged")}${statBox("fib", total.analysed, "days analysed")}${statBox("cal", total.kcal === null ? null : n0(total.kcal), "avg kcal eaten")}${statBox("pro", total.protein, "avg protein (g)")}${statBox("wat", wy === null ? null : signedKg(wy) + " kg", "weight change")}</div>
+  const isEmptyWithHistory = !state.logs.length && state.hasAnyLogs;
+  const topStats = isEmptyWithHistory
+    ? `${emptyHistoryBannerHtml(String(state.logYear), "year")}${rolling30SummaryHtml(true)}`
+    : `<div class="stats" style="margin-bottom:14px">${statBox("fat", total.days, "days logged")}${statBox("fib", total.analysed, "days analysed")}${statBox("cal", total.kcal === null ? null : n0(total.kcal), "avg kcal eaten")}${statBox("pro", total.protein, "avg protein (g)")}${statBox("wat", wy === null ? null : signedKg(wy) + " kg", "weight change")}</div>`;
+  return `${topStats}
   <div class="card"><h2>📅 Month by month</h2><div class="tw"><table class="t"><tr><th>Month</th><th>Days logged</th><th></th><th>Avg kcal</th><th>Avg protein</th><th>Weight</th></tr>
   ${rows.map((r) => { const dim = new Date(Number(r.ym.slice(0, 4)), Number(r.ym.slice(5)), 0).getDate(); return `<tr class="click" data-ym="${r.ym}"><td><b>${monthName(r.ym).split(" ")[0]}</b></td><td>${r.s.days}</td><td style="width:90px"><div class="minibar"><span style="width:${r.s.days / dim * 100}%"></span></div></td><td>${r.s.kcal === null ? "–" : n0(r.s.kcal)}</td><td>${r.s.protein === null ? "–" : r.s.protein + " g"}</td><td>${r.wc === null ? "–" : signedKg(r.wc) + " kg"}</td></tr>`; }).join("")}</table></div>
   <p class="muted small" style="margin-top:8px">Tap a month to open it.</p></div>`;
@@ -1337,8 +1409,14 @@ function renderLog() {
   let body = "";
   if (!monthly) body = yearTableHtml();
   else {
-    const s = summarise(monthLogs(state.logMonth)); const wc = weightChange(state.logMonth);
-    body = `<div class="stats" style="margin-bottom:14px">${statBox("fat", s.days, "days logged")}${statBox("cal", s.kcal === null ? null : n0(s.kcal), "avg kcal eaten")}${statBox("pro", s.protein, "avg protein (g)")}${statBox("wat", wc === null ? null : signedKg(wc) + " kg", "weight change")}</div><div id="logList"></div>`;
+    const mLogs = monthLogs(state.logMonth);
+    const isEmptyWithHistory = !mLogs.length && state.hasAnyLogs;
+    if (isEmptyWithHistory) {
+      body = `${emptyHistoryBannerHtml(monthName(state.logMonth), "month")}${rolling30SummaryHtml(false)}<div id="logList"></div>`;
+    } else {
+      const s = summarise(mLogs); const wc = weightChange(state.logMonth);
+      body = `<div class="stats" style="margin-bottom:14px">${statBox("fat", s.days, "days logged")}${statBox("cal", s.kcal === null ? null : n0(s.kcal), "avg kcal eaten")}${statBox("pro", s.protein, "avg protein (g)")}${statBox("wat", wc === null ? null : signedKg(wc) + " kg", "weight change")}</div><div id="logList"></div>`;
+    }
   }
   $("#main").innerHTML = `
   <div class="hero"><h1>📒 Daily log</h1><p>Log what you did and ate. Tap Analyse to see what you're missing.</p></div>
@@ -1357,6 +1435,17 @@ function renderLog() {
   };
   $("#nvPrev").onclick = () => move(-1); $("#nvNext").onclick = () => move(1);
   $$("tr[data-ym]").forEach((r) => (r.onclick = () => { state.logMonth = r.dataset.ym; state.logView = "month"; renderLog(); }));
+  $$("[data-jump]").forEach((b) => (b.onclick = async () => {
+    const dt = b.dataset.jump;
+    const mode = b.dataset.jumpMode || "month";
+    if (!dt) return;
+    const y = Number(dt.slice(0, 4));
+    const ym = dt.slice(0, 7);
+    state.logView = mode;
+    state.logMonth = ym;
+    if (y !== state.logYear) { state.logYear = y; await loadLogs().catch((e) => toast(errMsg(e), "err")); }
+    if (state.tab === "log") renderLog();
+  }));
   if (monthly) drawList();
 
   if (!showForm) { $("#openForm").onclick = () => { state.formOpen = true; renderLog(); $("#logForm")?.scrollIntoView({ behavior: "smooth" }); }; return; }
@@ -1410,7 +1499,7 @@ function renderLog() {
       state.formOpen = false; state.editing = null; state.openLogs.add(data.id);
       state.logYear = Number(date.slice(0, 4)); state.logMonth = date.slice(0, 7); state.logView = "month";
       state.progLogsKey = "";
-      await loadLogs(); await loadFirstYear();
+      await Promise.all([loadLogs(), loadFirstYear(), loadRecentLogs()]);
       if (state.tab === "log") renderLog();
       if (analyse) await runAnalysis(data.id); else toast("Saved. Open the entry and press Analyse.", "ok");
     } catch (e) { toast(errMsg(e), "err"); }
@@ -1434,7 +1523,7 @@ async function runAnalysis(id) {
     state.progLogsKey = "";
     toast("Analysis ready.", "ok");
   } catch (e) { toast(errMsg(e), "err"); }
-  await loadLogs().catch(() => {});
+  await Promise.allSettled([loadLogs(), loadFirstYear(), loadRecentLogs()]);
   if (state.tab === "log") renderLog();
   else if (state.tab === "progress") renderProgress();
 }
@@ -1442,7 +1531,15 @@ async function runAnalysis(id) {
 function drawList() {
   const box = $("#logList"); if (!box) return;
   const logs = monthLogs(state.logMonth);
-  if (!logs.length) { box.innerHTML = `<div class="card empty-s"><div class="big">📒</div><h3>Nothing logged in ${esc(monthName(state.logMonth))}</h3><p class="muted">Press "Log a day" to add an entry.</p></div>`; return; }
+  if (!logs.length) {
+    if (state.hasAnyLogs && state.latestLogDate) {
+      const latestYm = state.latestLogDate.slice(0, 7);
+      box.innerHTML = `<div class="card empty-s"><div class="big">📒</div><h3>No entries in ${esc(monthName(state.logMonth))} yet</h3><p class="muted">Your previous logs are safe in <b>${esc(monthName(latestYm))}</b>. Press "Log a day" to start ${esc(monthName(state.logMonth))}.</p></div>`;
+    } else {
+      box.innerHTML = `<div class="card empty-s"><div class="big">📒</div><h3>Nothing logged in ${esc(monthName(state.logMonth))}</h3><p class="muted">Press "Log a day" to add an entry.</p></div>`;
+    }
+    return;
+  }
   box.innerHTML = logs.map(entryHtml).join("");
   $$(".entry", box).forEach((el) => el.addEventListener("toggle", () => { el.open ? state.openLogs.add(el.dataset.id) : state.openLogs.delete(el.dataset.id); }));
   $$("button[data-act]", box).forEach((b) => (b.onclick = async () => {
@@ -1453,7 +1550,9 @@ function drawList() {
       const { error } = await sb.from("logs").delete().eq("id", id);
       if (error) return toast(errMsg(error), "err");
       state.logs = state.logs.filter((x) => x.id !== id);
+      state.recentLogs = state.recentLogs.filter((x) => x.id !== id);
       state.progLogsKey = "";
+      await loadFirstYear().catch(() => {});
       if (state.tab === "log") renderLog();
       toast("Deleted.", "ok");
     } else { b.disabled = true; await runAnalysis(id); }
